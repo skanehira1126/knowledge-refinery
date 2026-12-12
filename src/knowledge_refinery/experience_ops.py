@@ -19,6 +19,8 @@ from knowledge_refinery.front_matter import render_front_matter
 from knowledge_refinery.front_matter import split_front_matter
 from knowledge_refinery.storage_ops import atomic_write_text
 from knowledge_refinery.storage_ops import interprocess_lock
+from knowledge_refinery.tag_taxonomy import read_tag_taxonomy
+from knowledge_refinery.tag_taxonomy import validate_tag_path
 from knowledge_refinery.vault_ops import context_from_vault
 from knowledge_refinery.vault_ops import resolve_project_context
 from knowledge_refinery.vault_ops import validate_vault_root
@@ -31,8 +33,6 @@ EVIDENCE_TYPE_CHOICES = ("file", "git", "mlflow", "url", "external")
 EVIDENCE_RETENTION_CHOICES = ("reference", "external", "source")
 EVIDENCE_GIT_STATE_CHOICES = ("tracked", "untracked", "modified", "staged", "ignored", "deleted")
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
-MAX_TAG_DEPTH = 3
-KNOWLEDGE_TAG_FACETS = ("domain", "artifact", "task", "tech", "issue")
 
 
 @dataclass(frozen=True)
@@ -49,6 +49,7 @@ class SearchEntry:
     scope: str | None
     confidence: str | None
     tags: tuple[str, ...]
+    address: str | None
     recorded_at: str | None
     updated_at: str
 
@@ -340,6 +341,7 @@ def record_experience_at(
             "confidence": effective_confidence,
         }
         validate_experience_references(context.vault_root, header)
+        read_tag_taxonomy(context.vault_root).validate_assignment(effective_tags)
         atomic_write_text(path, _render(header, body or _default_experience_body()))
     return path, header
 
@@ -486,6 +488,7 @@ def record_memory_at(
                 superseded_by=current.get("superseded_by"),
             )
         validate_memory_source_references(vault, header)
+        read_tag_taxonomy(vault).validate_assignment(effective_tags)
         atomic_write_text(path, _render(header, body or summary))
     return path, header
 
@@ -522,6 +525,9 @@ def archive_memory_at(
         )
         validate_document_header(header, kind="memory")
         validate_memory_successor(vault, header, require_active=True)
+        tags = header["tags"]
+        assert isinstance(tags, list)
+        read_tag_taxonomy(vault).validate_assignment(tags)
         atomic_write_text(path, f"{render_front_matter(header)}\n{body}\n")
     return header
 
@@ -614,6 +620,11 @@ def _search_documents(
     paths = iter_knowledge_paths(
         vault, project_ids=None if all_projects else selected, kinds=(kind,)
     )
+    # A broken master must not hide existing documents needed to diagnose or fix it.
+    try:
+        taxonomy = read_tag_taxonomy(vault)
+    except (OSError, ValueError):
+        taxonomy = None
     entries: list[SearchEntry] = []
     lowered_terms = [term.casefold() for term in terms]
     for _, project_id, path in paths:
@@ -652,6 +663,7 @@ def _search_documents(
                     str(header["confidence"]) if header.get("confidence") is not None else None
                 ),
                 tags=tuple(str(tag) for tag in header_tags),
+                address=taxonomy.address_for(header_tags) if taxonomy else None,
                 recorded_at=(str(header["recorded_at"]) if kind == "experiences" else None),
                 updated_at=str(header["updated_at"]),
             )
@@ -954,15 +966,7 @@ def _validate_knowledge_tags(value: object) -> None:
     if len(tags) != len(set(tags)):
         raise ValueError("tags must not contain duplicates")
     for tag in tags:
-        segments = tag.split("/")
-        if len(segments) > MAX_TAG_DEPTH or any(
-            not SLUG_RE.fullmatch(segment) for segment in segments
-        ):
-            raise ValueError("tags must use one to three lowercase slug segments separated by /")
-        if segments[0] not in KNOWLEDGE_TAG_FACETS:
-            raise ValueError(
-                "tags must start with a standard facet: " + ", ".join(KNOWLEDGE_TAG_FACETS)
-            )
+        validate_tag_path(tag, field="tags")
 
 
 def _validate_memory_header(header: dict[str, object]) -> None:

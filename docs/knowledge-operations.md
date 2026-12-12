@@ -22,6 +22,8 @@
 | project memoryの作成 | Codex / 作業者 | 原則2件以上の反復・相補的根拠と適用範囲。1件は利用者の明示依頼が必要 |
 | shared memoryの新規作成・昇格 | Codexが候補を提示、利用者が承認 | 2 project以上の独立した根拠、scope、限界、反例、confidence |
 | 既存のproject・shared memoryの改訂・統合・アーカイブ | エージェントが判断して反映 | 現在revision、反例、今も成立する条件、後継または取り下げの理由 |
+| 既存ツリー配下のタグ登録 | 記録または修復を行うエージェント | 既存タグとの重複、親の登録、説明、現在revision |
+| 最上位タグの追加 | 利用者が明示承認 | 名称、意味、vault全体への影響 |
 | 文書の削除 | 利用者が明示承認 | Git履歴と参照元の確認 |
 | vaultのcommit・push・backup | vault管理者 | diff、機密情報、remote状態 |
 
@@ -61,7 +63,8 @@ statusとconfidenceは[ナレッジモデルと検索](knowledge-model.md#status
 既存experienceを更新するときは、直前に取得した `updated_at` を
 `expected_updated_at` として渡します。stale revisionが拒否された場合は、最新内容を読み直し、
 競合する変更を統合してから再実行します。
-更新時のoptional fieldは、省略すると現在値を保持し、空listを明示した場合だけlistをclearします。
+更新時のoptional fieldは省略すると現在値を保持します。evidenceと関係のlistは空listで消去できます。
+experienceとmemoryには[登録済みの住所](knowledge-model.md#knowledge-tag)が1件必要です。
 confidenceをclearするときは`clear_confidence: true`を明示します。
 
 ### 2. Project memoryへ抽出する
@@ -135,7 +138,7 @@ shared memory、現在project experienceの順に検索します。それでも�
 書き込みません。価値がある記録は、定型的な確認質問を挟まず保存結果の確認まで進めます。
 
 1. experienceとして残す価値があるか判断する。
-2. `refinery_record_experience` で一つの統合記録を保存する。
+2. 住所と補助タグを選び、`refinery_record_experience` で一つの統合記録を保存する。
 3. 戻り値のIDを `refinery_get_experience` で読み直す。
 4. vaultの差分を確認する。
 
@@ -172,6 +175,7 @@ git -C "$REFINERY_VAULT" diff
 
 ## Validationエラーの復旧
 
+タグの旧形式や住所の未設定は[移行手順](schema.md#tag-migration)に沿って修復します。
 検索は壊れた文書を隔離するため、検索が成功してもvault全体が正常とは限りません。定期的に
 `refinery_validate` を実行し、返された `path` と `error` をすべて確認します。
 

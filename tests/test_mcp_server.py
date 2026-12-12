@@ -50,6 +50,7 @@ from knowledge_refinery.vault_ops import disable_project
 from knowledge_refinery.vault_ops import init_vault
 from knowledge_refinery.vault_ops import read_vault_id
 from knowledge_refinery.vault_ops import setup_project
+from tests._support import register_tags
 from tests._support import write_markdown_document
 
 
@@ -60,6 +61,7 @@ def configured_mcp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     project.mkdir()
     init_vault(vault)
     setup_project(project, vault, project_id="pybr")
+    register_tags(vault, "domain/test", "task/testing", "task/search", "task/import")
     set_active_vault(vault)
     return vault
 
@@ -231,6 +233,7 @@ def test_local_mcp_records_searches_and_validates(
     vault = configured_mcp(tmp_path, monkeypatch)
     project = tmp_path / "pybr"
 
+    register_tags(vault, "domain/ml")
     recorded = refinery_record_experience(
         project_path=str(project),
         title="Boruta検証",
@@ -273,10 +276,10 @@ def test_local_mcp_records_searches_and_validates(
     assert tagged_metadata["technologies"] == ["Python"]
     assert refinery_list_projects() == [tagged_metadata]
     assert refinery_info() == {
-        "version": "0.10.2",
+        "version": "0.11.0",
         "schema_version": 2,
         "project_metadata_schema_version": 1,
-        "tag_taxonomy_schema_version": 1,
+        "tag_taxonomy_schema_version": 2,
         "handoff_schema_version": 1,
         "active_vault_id": read_vault_id(vault),
     }
@@ -301,6 +304,7 @@ def test_local_mcp_records_searches_and_validates(
         source_experiences=["boruta-trial"],
         confidence="medium",
         memory_id="feature-selection",
+        tags=["domain/ml"],
     )
     assert memory["memory_id"] == "feature-selection"
     assert memory["updated_at"]
@@ -312,13 +316,14 @@ def test_local_mcp_records_searches_and_validates(
         ]
         == "feature-selection"
     )
-    assert refinery_validate() == {"valid": True, "checked": 3, "errors": []}
+    assert refinery_validate() == {"valid": True, "checked": 4, "errors": []}
 
 
 def test_mcp_browses_searches_and_describes_knowledge_tags(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    configured_mcp(tmp_path, monkeypatch)
+    vault = configured_mcp(tmp_path, monkeypatch)
+    register_tags(vault, "issue/performance", "issue/performance/timeout")
     project = tmp_path / "pybr"
     refinery_record_experience(
         project_path=str(project),
@@ -326,7 +331,7 @@ def test_mcp_browses_searches_and_describes_knowledge_tags(
         purpose="timeoutを調査する",
         status="completed",
         body="調査結果",
-        tags=["issue/performance/timeout"],
+        tags=["domain/test", "issue/performance/timeout"],
         experience_id="search-timeout",
     )
 
@@ -380,6 +385,7 @@ def test_mcp_reads_qualified_experience_and_shared_memory(
             status="completed",
             body=f"body for {experience_id}",
             experience_id=experience_id,
+            tags=["domain/test"],
         )
 
     qualified = refinery_get_experience(str(first), "vision/second-trial")
@@ -391,6 +397,7 @@ def test_mcp_reads_qualified_experience_and_shared_memory(
         source_experiences=["pybr/first-trial", "vision/second-trial"],
         shared=True,
         memory_id="shared-rule",
+        tags=["domain/test"],
     )
     memory = refinery_get_memory(str(first), "shared-rule", scope="shared")
 
@@ -418,6 +425,7 @@ def test_memory_update_requires_current_revision(
         status="completed",
         body="source",
         experience_id="source",
+        tags=["domain/test"],
     )
     created = refinery_record_memory(
         project_path=str(project),
@@ -425,6 +433,7 @@ def test_memory_update_requires_current_revision(
         summary="first",
         source_experiences=["source"],
         memory_id="rule",
+        tags=["domain/test"],
     )
 
     with pytest.raises(ValueError, match="expected_updated_at"):
@@ -434,6 +443,7 @@ def test_memory_update_requires_current_revision(
             summary="unsafe overwrite",
             source_experiences=["source"],
             memory_id="rule",
+            tags=["domain/test"],
         )
     with pytest.raises(ValueError, match="stale"):
         refinery_record_memory(
@@ -463,7 +473,13 @@ def test_archived_memory_keeps_its_history_out_of_default_search(
     vault = configured_mcp(tmp_path, monkeypatch)
     project = str(tmp_path / "pybr")
     refinery_record_experience(
-        project, "Trial", "Interpret blanks", "completed", "v1", experience_id="trial"
+        project,
+        "Trial",
+        "Interpret blanks",
+        "completed",
+        "v1",
+        experience_id="trial",
+        tags=["domain/test"],
     )
     revision = "2026-07-01T00:00:00+00:00"
     legacy_header: dict[str, object] = {
@@ -474,7 +490,7 @@ def test_archived_memory_keeps_its_history_out_of_default_search(
         "title": "Blanks",
         "summary": "Count as zero",
         "source_experiences": ["trial"],
-        "tags": ["task/import"],
+        "tags": ["domain/test", "task/import"],
         "confidence": "high",
         "updated_at": revision,
     }
@@ -486,7 +502,12 @@ def test_archived_memory_keeps_its_history_out_of_default_search(
     assert refinery_search_memory(project, terms=["blanks"])[0]["status"] == "active"
 
     refinery_record_memory(
-        project, "Blanks by format", "Check the version", ["trial"], memory_id="by-format"
+        project,
+        "Blanks by format",
+        "Check the version",
+        ["trial"],
+        memory_id="by-format",
+        tags=["domain/test"],
     )
     with pytest.raises(ValueError, match="stale"):
         refinery_archive_memory(project, "old", "Covered by format", "stale", "by-format")
@@ -516,7 +537,10 @@ def test_archived_memory_keeps_its_history_out_of_default_search(
         ("old", "archived"),
         ("by-format", "active"),
     }
-    assert refinery_search_knowledge_tags(project, terms=["task/import"])["tags"] == []
+    assert (
+        refinery_search_knowledge_tags(project, terms=["task/import"])["tags"][0]["document_count"]
+        == 0
+    )
 
     refinery_record_memory(
         project,
@@ -539,9 +563,17 @@ def test_vault_validates_successors_across_memory_scopes(
     setup_project(project, vault, project_id="shared")
     for repo in (project, tmp_path / "pybr"):
         refinery_record_experience(
-            str(repo), "Trial", "Check scope", "completed", "Observed", experience_id="trial"
+            str(repo),
+            "Trial",
+            "Check scope",
+            "completed",
+            "Observed",
+            experience_id="trial",
+            tags=["domain/test"],
         )
-    local = refinery_record_memory(str(project), "Local", "Before", ["trial"], memory_id="rule")
+    local = refinery_record_memory(
+        str(project), "Local", "Before", ["trial"], memory_id="rule", tags=["domain/test"]
+    )
     common = refinery_record_memory(
         str(project),
         "Shared",
@@ -549,6 +581,7 @@ def test_vault_validates_successors_across_memory_scopes(
         ["shared/trial", "pybr/trial"],
         shared=True,
         memory_id="rule",
+        tags=["domain/test"],
     )
     context = VaultContext(str(vault), str(read_vault_id(vault)))
     with pytest.raises(ValueError, match="requires vault_context.project_id"):
@@ -602,6 +635,7 @@ def test_experience_update_requires_current_revision(
         status="completed",
         body="first",
         experience_id="trial",
+        tags=["domain/test"],
     )
 
     with pytest.raises(ValueError, match="expected_updated_at"):
@@ -612,6 +646,7 @@ def test_experience_update_requires_current_revision(
             status="completed",
             body="unsafe",
             experience_id="trial",
+            tags=["domain/test"],
         )
     with pytest.raises(ValueError, match="stale"):
         refinery_record_experience(
@@ -649,6 +684,7 @@ def test_malformed_memory_does_not_block_healthy_reads_or_search(
         status="completed",
         body="source",
         experience_id="source",
+        tags=["domain/test"],
     )
     refinery_record_memory(
         project_path=str(project),
@@ -656,6 +692,7 @@ def test_malformed_memory_does_not_block_healthy_reads_or_search(
         summary="healthy",
         source_experiences=["source"],
         memory_id="healthy",
+        tags=["domain/test"],
     )
     (vault / "shared" / "memory" / "broken.md").write_text("not front matter\n", encoding="utf-8")
 
@@ -688,7 +725,7 @@ def test_record_returns_own_revision_when_another_write_follows_unlock(
 
     monkeypatch.setattr(experience_ops, "interprocess_lock", write_after_unlock)
     saved = refinery_record_experience(
-        project, "A", "Test", "completed", "A", experience_id="trial"
+        project, "A", "Test", "completed", "A", experience_id="trial", tags=["domain/test"]
     )
     with pytest.raises(ValueError, match="stale"):
         refinery_record_experience(
@@ -730,10 +767,14 @@ def test_generated_ids_are_usable_for_japanese_titles(
 ) -> None:
     configured_mcp(tmp_path, monkeypatch)
     project = str(tmp_path / "pybr")
-    source = refinery_record_experience(project, "検証", "目的", "completed", "結果")
+    source = refinery_record_experience(
+        project, "検証", "目的", "completed", "結果", tags=["domain/test"]
+    )
     titles = ["検証の前提", "記録の基準"]
     for title in titles:
-        refinery_record_memory(project, title, "要約", [source["experience_id"]])
+        refinery_record_memory(
+            project, title, "要約", [source["experience_id"]], tags=["domain/test"]
+        )
     assert {entry["title"] for entry in refinery_search_memory(project)} == set(titles)
     assert refinery_validate()["valid"]
 
@@ -744,17 +785,23 @@ def test_nested_experience_can_be_referenced_and_updated_in_place(
     vault = configured_mcp(tmp_path, monkeypatch)
     project = str(tmp_path / "pybr")
     original = refinery_record_experience(
-        project, "Trial", "Test", "completed", "v1", experience_id="trial"
+        project, "Trial", "Test", "completed", "v1", experience_id="trial", tags=["domain/test"]
     )
     path = vault / original["path"]
     nested = path.parent / "imports" / path.name
     nested.parent.mkdir()
     path.rename(nested)
 
-    refinery_record_memory(project, "Rule", "Summary", ["trial"])
+    refinery_record_memory(project, "Rule", "Summary", ["trial"], tags=["domain/test"])
     with pytest.raises(ValueError, match="already exists"):
         refinery_record_experience(
-            project, "Trial", "Test", "completed", "v2", experience_id="trial"
+            project,
+            "Trial",
+            "Test",
+            "completed",
+            "v2",
+            experience_id="trial",
+            tags=["domain/test"],
         )
     saved = refinery_record_experience(
         project,
@@ -795,7 +842,7 @@ def test_validate_rejects_path_project_mismatch(
         status="completed",
         body="body",
         experience_id="mismatch",
-        tags=["task/import"],
+        tags=["domain/test", "task/import"],
     )
     path = vault / "projects" / "pybr" / "experiences" / "mismatch.md"
     text = path.read_text(encoding="utf-8").replace("project_id: pybr", "project_id: other")
@@ -806,7 +853,12 @@ def test_validate_rejects_path_project_mismatch(
     assert result["valid"] is False
     assert "must match path project" in str(result["errors"])
     assert refinery_search_experiences(str(project)) == []
-    assert refinery_search_knowledge_tags(str(project), terms=["task/import"])["tags"] == []
+    assert (
+        refinery_search_knowledge_tags(str(project), terms=["task/import"])["tags"][0][
+            "document_count"
+        ]
+        == 0
+    )
 
 
 def test_validate_rejects_invalid_project_metadata(
@@ -822,7 +874,7 @@ def test_validate_rejects_invalid_project_metadata(
     result = refinery_validate()
 
     assert result["valid"] is False
-    assert result["checked"] == 0
+    assert result["checked"] == 1
     assert result["errors"] == [
         {
             "path": "projects/pybr/project.yaml",
@@ -843,6 +895,7 @@ def test_validate_rejects_filename_that_does_not_match_id(
         status="completed",
         body="body",
         experience_id="canonical-id",
+        tags=["domain/test"],
     )
     original = vault / "projects" / "pybr" / "experiences" / "canonical-id.md"
     original.rename(original.with_name("wrong-name.md"))
@@ -853,7 +906,9 @@ def test_validate_rejects_filename_that_does_not_match_id(
     assert "filename must match document ID" in str(result["errors"])
     assert refinery_search_experiences(str(project)) == []
     with pytest.raises(ValueError, match="Unknown source experience"):
-        refinery_record_memory(str(project), "Rule", "Summary", ["canonical-id"])
+        refinery_record_memory(
+            str(project), "Rule", "Summary", ["canonical-id"], tags=["domain/test"]
+        )
 
 
 def test_project_scoped_mcp_rejects_disabled_repository(
@@ -874,6 +929,7 @@ def test_project_scoped_mcp_rejects_disabled_repository(
             purpose="無効化を検証する",
             status="completed",
             body="記録しない",
+            tags=["domain/test"],
         )
 
 
@@ -889,6 +945,7 @@ def test_validate_reports_memory_with_missing_source(
         status="completed",
         body="根拠",
         experience_id="temporary-source",
+        tags=["domain/test"],
     )
     refinery_record_memory(
         project_path=str(project),
@@ -896,13 +953,14 @@ def test_validate_reports_memory_with_missing_source(
         summary="検証対象",
         source_experiences=["temporary-source"],
         memory_id="orphaned-memory",
+        tags=["domain/test"],
     )
     (vault / "projects" / "pybr" / "experiences" / "temporary-source.md").unlink()
 
     result = refinery_validate()
 
     assert result["valid"] is False
-    assert result["checked"] == 1
+    assert result["checked"] == 2
     assert isinstance(result["errors"], list)
     assert "Unknown source experience" in result["errors"][0]["error"]
 
@@ -919,7 +977,7 @@ def test_mcp_updates_preserve_omitted_fields_and_support_explicit_clear(
         status="completed",
         body="original",
         evidence=[{"type": "file", "path": "result.txt", "retention": "reference"}],
-        tags=["task/testing"],
+        tags=["domain/test", "task/testing"],
         confidence="high",
         experience_id="preserved",
     )
@@ -934,7 +992,7 @@ def test_mcp_updates_preserve_omitted_fields_and_support_explicit_clear(
         expected_updated_at=str(created["updated_at"]),
     )
     header = refinery_get_experience(str(project), "preserved")["header"]
-    assert header["tags"] == ["task/testing"]
+    assert header["tags"] == ["domain/test", "task/testing"]
     assert header["evidence"] == [{"type": "file", "path": "result.txt", "retention": "reference"}]
     assert header["confidence"] == "high"
 
@@ -944,7 +1002,7 @@ def test_mcp_updates_preserve_omitted_fields_and_support_explicit_clear(
         purpose="metadataを明示clearする",
         status="completed",
         body="cleared",
-        tags=[],
+        tags=["domain/test"],
         evidence=[],
         clear_confidence=True,
         experience_id="preserved",
@@ -952,7 +1010,7 @@ def test_mcp_updates_preserve_omitted_fields_and_support_explicit_clear(
     )
     cleared_header = refinery_get_experience(str(project), "preserved")["header"]
     assert cleared["updated_at"] == cleared_header["updated_at"]
-    assert cleared_header["tags"] == []
+    assert cleared_header["tags"] == ["domain/test"]
     assert cleared_header["evidence"] == []
     assert cleared_header["confidence"] is None
 
@@ -961,7 +1019,7 @@ def test_mcp_updates_preserve_omitted_fields_and_support_explicit_clear(
         title="保持するmemory",
         summary="最初の要約",
         source_experiences=["preserved"],
-        tags=["task/testing"],
+        tags=["domain/test", "task/testing"],
         confidence="medium",
         memory_id="preserved-memory",
     )
@@ -974,7 +1032,7 @@ def test_mcp_updates_preserve_omitted_fields_and_support_explicit_clear(
     )
     memory_header = refinery_get_memory(str(project), "preserved-memory")["header"]
     assert memory_header["source_experiences"] == ["preserved"]
-    assert memory_header["tags"] == ["task/testing"]
+    assert memory_header["tags"] == ["domain/test", "task/testing"]
     assert memory_header["confidence"] == "medium"
     assert revised_memory["scope"] == "project"
     assert revised_memory["project_id"] == "pybr"
@@ -991,7 +1049,7 @@ def test_search_results_expose_fields_needed_for_deterministic_exact_get(
         purpose="候補選択に必要な情報を返す",
         status="inconclusive",
         body="body",
-        tags=["task/search"],
+        tags=["domain/test", "task/search"],
         confidence="low",
         experience_id="search-entry",
     )
@@ -1000,7 +1058,7 @@ def test_search_results_expose_fields_needed_for_deterministic_exact_get(
         title="検索memory",
         summary="exact getへ進める",
         source_experiences=["search-entry"],
-        tags=["task/search"],
+        tags=["domain/test", "task/search"],
         confidence="low",
         memory_id="search-memory",
     )
@@ -1017,7 +1075,8 @@ def test_search_results_expose_fields_needed_for_deterministic_exact_get(
         "status": "inconclusive",
         "scope": None,
         "confidence": "low",
-        "tags": ["task/search"],
+        "tags": ["domain/test", "task/search"],
+        "address": "domain/test",
         "recorded_at": experience["recorded_at"],
         "updated_at": experience["updated_at"],
         "path": "projects/pybr/experiences/search-entry.md",
@@ -1059,6 +1118,7 @@ def test_repo_scoped_writes_reject_invalid_project_metadata(
             status="completed",
             body="write must not happen",
             experience_id="must-not-exist",
+            tags=["domain/test"],
         )
     assert (
         main(
@@ -1097,7 +1157,7 @@ def test_mcp_handoff_lifecycle_and_validation(
     listing = refinery_list_handoffs("pybr")
     assert len(listing) == 1 and "body" not in listing[0]
     assert refinery_get_handoff("pybr", "fix") == saved
-    assert refinery_validate() == {"valid": True, "checked": 2, "errors": []}
+    assert refinery_validate() == {"valid": True, "checked": 3, "errors": []}
     archived = refinery_archive_handoff(project, "fix", header["updated_at"])
     assert refinery_list_handoffs("pybr") == []
     revision = cast(dict[str, Any], archived["header"])["updated_at"]
@@ -1222,6 +1282,7 @@ def test_vault_context_supports_cross_project_memory_without_enabled_repositorie
             body="Independent evidence",
             experience_id="observation",
             vault_context=replace(context, project_id=project_id),
+            tags=["domain/test"],
         )
         disable_project(tmp_path / project_id)
     second.rename(tmp_path / "retired-second")
@@ -1240,6 +1301,7 @@ def test_vault_context_supports_cross_project_memory_without_enabled_repositorie
         memory_id="shared-principle",
         source_experiences=["pybr/observation", "second/observation"],
         vault_context=context,
+        tags=["domain/test"],
     )
     assert memory["project_id"] is None
     assert memory["path"] == "shared/memory/shared-principle.md"
@@ -1291,7 +1353,9 @@ def test_vault_context_preserves_provenance_and_requires_explicit_targets(
     with pytest.raises(ValueError, match="requires vault_context.project_id"):
         refinery_get_project_metadata(None, vault_context=context)
     with pytest.raises(ValueError, match="explicit project_id"):
-        refinery_record_memory(None, "Rule", "No target", vault_context=context)
+        refinery_record_memory(
+            None, "Rule", "No target", vault_context=context, tags=["domain/test"]
+        )
     with pytest.raises(ValueError, match="at least two projects"):
         refinery_record_memory(
             None,
@@ -1300,6 +1364,7 @@ def test_vault_context_preserves_provenance_and_requires_explicit_targets(
             shared=True,
             source_experiences=["pybr/one", "pybr/two"],
             vault_context=context,
+            tags=["domain/test"],
         )
     with pytest.raises(ValueError, match="Unknown source experience"):
         refinery_record_memory(
@@ -1309,6 +1374,7 @@ def test_vault_context_preserves_provenance_and_requires_explicit_targets(
             shared=True,
             source_experiences=["pybr/one", "second/two"],
             vault_context=context,
+            tags=["domain/test"],
         )
     assert not (vault / "shared" / "memory" / "rule.md").exists()
 
@@ -1333,7 +1399,7 @@ def test_vault_context_repairs_selected_project_and_taxonomy(
         "completed",
         "Evidence",
         experience_id="observation",
-        tags=["task/search"],
+        tags=["domain/test", "task/search"],
         vault_context=context,
     )
     refinery_record_experience(
@@ -1356,6 +1422,7 @@ def test_vault_context_repairs_selected_project_and_taxonomy(
         "Narrow scope",
         source_experiences=["observation"],
         vault_context=context,
+        tags=["domain/test"],
     )
     assert refinery_get_memory(None, "project-principle", vault_context=context)["path"] == (
         "projects/pybr/memory/project-principle.md"
@@ -1450,6 +1517,137 @@ def test_maintenance_context_is_rechecked_after_active_vault_switch(
     with pytest.raises(ValueError, match="path does not match"):
         refinery_validate(vault_context=context)
     with pytest.raises(ValueError, match="path does not match"):
-        refinery_record_memory(None, "Rule", "Must not save", shared=True, vault_context=context)
+        refinery_record_memory(
+            None, "Rule", "Must not save", shared=True, vault_context=context, tags=["domain/test"]
+        )
     assert not (other / "shared" / "memory" / "rule.md").exists()
     assert not (vault / "shared" / "memory" / "rule.md").exists()
+
+
+def test_new_tree_requires_approval_but_its_descendants_do_not(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    vault = configured_mcp(tmp_path, monkeypatch)
+    project = str(tmp_path / "pybr")
+    revision = refinery_browse_knowledge_tags(project)["taxonomy_updated_at"]
+    before = (vault / TAG_TAXONOMY).read_bytes()
+    with pytest.raises(ValueError, match="approval"):
+        refinery_update_tag_description(project, "platform", "実行環境", revision)
+    assert (vault / TAG_TAXONOMY).read_bytes() == before
+
+    root = refinery_update_tag_description(
+        project, "platform", "実行環境", revision, approve_new_root=True
+    )
+    assert root["taxonomy_schema_version"] == 2
+    refinery_update_tag_description(
+        project, "platform/mac", "macOS", str(root["taxonomy_updated_at"])
+    )
+    refinery_record_experience(
+        project,
+        "Trial",
+        "Test",
+        "completed",
+        "Result",
+        experience_id="trial",
+        tags=["platform/mac", "task/testing", "domain/test"],
+    )
+    result = refinery_search_experiences(project, tags=["platform", "task/testing"])
+    assert [item["address"] for item in result] == ["domain/test"]
+    assert refinery_browse_knowledge_tags(project, "platform")["tags"][0]["document_count"] == 1
+    assert refinery_validate()["valid"]
+
+
+@pytest.mark.parametrize(
+    ("tags", "message"),
+    [
+        (None, "exactly one domain"),
+        (["domain"], "exactly one domain"),
+        (["task/search"], "exactly one domain"),
+        (["domain/test", "domain/other"], "exactly one domain"),
+        (["domain/unregistered"], "Unregistered.*domain/unregistered"),
+        (["domain/test", "custom/tag"], "Unregistered.*custom/tag"),
+    ],
+)
+def test_experience_requires_exactly_one_registered_address_and_known_tags(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tags: list[str] | None, message: str
+) -> None:
+    vault = configured_mcp(tmp_path, monkeypatch)
+    register_tags(vault, "domain/other")
+    project = str(tmp_path / "pybr")
+    with pytest.raises(ValueError, match=message):
+        refinery_record_experience(project, "Trial", "Test", "completed", "Body", tags=tags)
+    assert refinery_search_experiences(project) == []
+
+
+def test_memory_cannot_clear_or_replace_address_with_unknown_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    configured_mcp(tmp_path, monkeypatch)
+    project = str(tmp_path / "pybr")
+    refinery_record_experience(
+        project, "Trial", "Test", "completed", "Body", tags=["domain/test"], experience_id="trial"
+    )
+    with pytest.raises(ValueError, match="exactly one domain"):
+        refinery_record_memory(project, "Rule", "Before", ["trial"])
+    created = refinery_record_memory(project, "Rule", "Before", ["trial"], tags=["domain/test"])
+    for tags, error in (([], "exactly one"), (["domain/missing"], "Unregistered")):
+        with pytest.raises(ValueError, match=error):
+            refinery_record_memory(
+                project, "Rule", "After", tags=tags, expected_updated_at=str(created["updated_at"])
+            )
+    match = refinery_search_memory(project, tags=["domain"])[0]
+    assert match["summary"] == "Before"
+    assert match["address"] == "domain/test"
+    assert match["updated_at"] == created["updated_at"]
+
+
+def test_tag_coverage_distinguishes_unaddressed_records_from_unreadable_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    vault = configured_mcp(tmp_path, monkeypatch)
+    project = str(tmp_path / "pybr")
+    saved = refinery_record_experience(
+        project, "Trial", "Test", "completed", "Body", tags=["domain/test"], experience_id="legacy"
+    )
+    path = vault / saved["path"]
+    path.write_text(
+        path.read_text(encoding="utf-8").replace("domain/test", "task/old"), encoding="utf-8"
+    )
+    (vault / "shared/memory/broken.md").write_text("broken", encoding="utf-8")
+    listing = refinery_browse_knowledge_tags(project, parent_tag="domain")
+    assert listing["tags"][0]["document_count"] == 0
+    assert listing["unaddressed_count"] == listing["skipped_count"] == 1
+    used = refinery_search_knowledge_tags(project, terms=["task/old"])
+    assert used["tags"][0]["defined"] is False
+    assert refinery_search_experiences(project)[0]["address"] is None
+    assert refinery_get_experience(project, "legacy")["body"] == "Body"
+    assert "task/old" in str(refinery_validate()["errors"])
+    refinery_record_experience(
+        project,
+        "Trial",
+        "Test",
+        "completed",
+        "Body",
+        experience_id="legacy",
+        tags=["domain/test"],
+        expected_updated_at=saved["updated_at"],
+    )
+    assert refinery_browse_knowledge_tags(project)["unaddressed_count"] == 0
+
+
+def test_incomplete_v2_tree_blocks_writes_without_hiding_documents(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    vault = configured_mcp(tmp_path, monkeypatch)
+    project = str(tmp_path / "pybr")
+    refinery_record_experience(
+        project, "Trial", "Test", "completed", "Body", tags=["domain/test"], experience_id="trial"
+    )
+    path = vault / TAG_TAXONOMY
+    master = yaml.safe_load(path.read_text(encoding="utf-8"))
+    master["tags"]["tech/python/async"] = {"description": "非同期処理"}
+    path.write_text(yaml.safe_dump(master), encoding="utf-8")
+    assert "Missing parent tags: tech/python" in str(refinery_validate()["errors"])
+    assert refinery_search_experiences(project)[0]["address"] is None
+    with pytest.raises(ValueError, match="Missing parent tags"):
+        refinery_record_memory(project, "Rule", "Summary", ["trial"], tags=["domain/test"])

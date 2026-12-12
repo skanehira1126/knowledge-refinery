@@ -34,7 +34,9 @@ when the user explicitly requests it.
   Do not stop at a draft or ask again merely to save an authorized record. Continue independent
   work while a material decision is pending.
 - Obtain explicit approval for the immutable project ID and active-vault selection at setup,
-  re-enabling a disabled repo, creating or promoting a shared memory, and deleting knowledge.
+  re-enabling a disabled repo, creating or promoting a shared memory, adding a top-level knowledge
+  tag tree, and deleting knowledge. An authorized record may include registering needed descendants
+  of existing trees after checking for reusable paths.
   Reuse approval already given for the same concrete target, content and impact.
 - Before requesting required approval, finish permitted inspection, evidence review, and a concrete
   candidate or diff. Pause only the dependent action. Name and link the instruction file, quote the

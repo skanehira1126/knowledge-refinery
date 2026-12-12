@@ -25,9 +25,12 @@ For a proposal-only request, return the candidate, source IDs, scope and limits.
 - Project memory normally requires at least two experiences showing repetition or complementary validation. Use unqualified experience IDs. A single source requires an explicit request to preserve it as memory, narrow scope, stated unverified limits and confidence below high.
 - Shared memory requires independent experiences from at least two projects. For creation or promotion, present the principle, scope, limits, counterexamples, confidence and qualified source IDs and obtain explicit approval. Revise an existing shared memory on its own ID as the evidence changes.
 
+For new records or tag changes, [select a registered address](../knowledge-tags.md)
+and any auxiliary tags before writing.
+
 Record the decision and its decisive condition in `summary`, and its limits and counterexamples in the body. Call `refinery_record_memory` with every supporting experience in `source_experiences`. Use `shared: true` for shared writes. Read back the saved ID with `refinery_get_memory`, passing its returned scope and, for project memory, its project ID.
 
-Omit `expected_updated_at` on creation. For updates, use the exact revision returned by get. Omitted optional fields retain their values, an empty list clears a list, and `clear_confidence: true` clears confidence. On a stale revision, read the current record and reconcile the change.
+Omit `expected_updated_at` on creation. For updates, use the exact revision returned by get. Omitted optional fields retain their values, tags and sources cannot be cleared, and `clear_confidence: true` clears confidence. On a stale revision, read the current record and reconcile the change.
 
 Choose confidence from the evidence supporting the reusable principle:
 
@@ -38,8 +41,6 @@ Choose confidence from the evidence supporting the reusable principle:
 | `low` | Support is preliminary, includes a user-approved single source, or has important unresolved conflict or uncertainty. |
 
 Omit confidence only when it has not yet been assessed.
-
-When assigning tags, read [knowledge-tags.md](../knowledge-tags.md).
 
 ## Archive a principle
 

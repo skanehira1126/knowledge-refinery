@@ -40,7 +40,9 @@ independently; never switch access routes to bypass a repo opt-out.
   experiences. For a retirement candidate, identify which conditions still apply and the successor
   if one covers them all. Use `include_archived: true` when tracing prior decisions or successor
   links. A moved or missing evidence reference is a limitation, not grounds to delete a conclusion.
-- For taxonomy, read [knowledge-tags.md](../knowledge-tags.md) and inspect the affected branches.
+- For taxonomy, read [knowledge-tags.md](../knowledge-tags.md) and inspect the affected branches,
+  missing parents, unregistered paths and records without a unique domain address. Upgrade a
+  v1 dictionary only within an authorized repair. Keep document repairs within the requested scope.
 
 ## Repair and finish
 

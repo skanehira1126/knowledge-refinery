@@ -12,6 +12,7 @@ from knowledge_refinery.experience_ops import validate_document_header
 from knowledge_refinery.front_matter import split_front_matter
 from knowledge_refinery.vault_ops import init_vault
 from knowledge_refinery.vault_ops import setup_project
+from tests._support import register_tags
 
 
 def configured_project(tmp_path: Path, project_id: str = "pybr") -> tuple[Path, Path]:
@@ -19,6 +20,7 @@ def configured_project(tmp_path: Path, project_id: str = "pybr") -> tuple[Path, 
     project = tmp_path / project_id
     project.mkdir()
     init_vault(vault)
+    register_tags(vault, "domain/ml")
     setup_project(project, vault, project_id=project_id, create_link=True)
     return project, vault
 
@@ -32,7 +34,7 @@ def test_upsert_experience_keeps_attempt_and_evaluation_together(tmp_path: Path)
         status="completed",
         experience_id="feature-selection-baseline",
         filename=None,
-        tags=[],
+        tags=["domain/ml"],
         evidence=[],
         related_experiences=[],
         supersedes=[],
@@ -89,6 +91,7 @@ def test_upsert_experience_keeps_attempt_and_evaluation_together(tmp_path: Path)
 def test_search_experiences_across_projects(tmp_path: Path) -> None:
     vault = tmp_path / "refinery"
     init_vault(vault)
+    register_tags(vault, "domain/ml")
     first = tmp_path / "pybr"
     second = tmp_path / "vision"
     first.mkdir()
@@ -140,7 +143,8 @@ def test_search_experiences_across_projects(tmp_path: Path) -> None:
 
 
 def test_searches_title_summary_and_hierarchical_tags(tmp_path: Path) -> None:
-    project, _ = configured_project(tmp_path)
+    project, vault = configured_project(tmp_path)
+    register_tags(vault, "domain/search", "domain/search/full-text")
     upsert_experience(
         project,
         title="title-only-marker",
@@ -235,10 +239,6 @@ def test_schema_validation_rejects_tags_deeper_than_three_levels() -> None:
     with pytest.raises(ValueError, match="one to three lowercase slug segments"):
         validate_document_header(header, kind="experiences")
 
-    header["tags"] = ["custom/search"]
-    with pytest.raises(ValueError, match="standard facet"):
-        validate_document_header(header, kind="experiences")
-
 
 def test_memory_requires_evidence_and_can_be_shared(tmp_path: Path) -> None:
     project, vault = configured_project(tmp_path)
@@ -256,7 +256,7 @@ def test_memory_requires_evidence_and_can_be_shared(tmp_path: Path) -> None:
             status="completed",
             experience_id=experience_id,
             filename=None,
-            tags=[],
+            tags=["domain/ml"],
             evidence=[],
             related_experiences=[],
             supersedes=[],
@@ -329,7 +329,7 @@ def test_search_supports_id_relationship_and_recorded_range(tmp_path: Path) -> N
             status="completed",
             experience_id=experience_id,
             filename=None,
-            tags=[],
+            tags=["domain/ml"],
             evidence=[],
             related_experiences=[],
             supersedes=[],
@@ -343,7 +343,7 @@ def test_search_supports_id_relationship_and_recorded_range(tmp_path: Path) -> N
         status="completed",
         experience_id="follow-up",
         filename=None,
-        tags=[],
+        tags=["domain/ml"],
         evidence=["git:abc123:src/model.py"],
         related_experiences=["boruta-trial"],
         supersedes=["old-trial"],
@@ -435,7 +435,7 @@ def test_default_experience_body_includes_the_skill_limitations_section(tmp_path
         status="inconclusive",
         experience_id="default-body",
         filename=None,
-        tags=None,
+        tags=["domain/ml"],
         evidence=None,
         related_experiences=None,
         supersedes=None,
@@ -483,7 +483,7 @@ def test_experience_relationships_require_existing_non_self_references(tmp_path:
             status="completed",
             experience_id="dangling",
             filename=None,
-            tags=[],
+            tags=["domain/ml"],
             evidence=[],
             related_experiences=["missing"],
             supersedes=[],
@@ -498,7 +498,7 @@ def test_experience_relationships_require_existing_non_self_references(tmp_path:
             status="completed",
             experience_id="self-reference",
             filename=None,
-            tags=[],
+            tags=["domain/ml"],
             evidence=[],
             related_experiences=[],
             supersedes=["self-reference"],

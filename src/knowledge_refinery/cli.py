@@ -237,10 +237,10 @@ def build_parser() -> argparse.ArgumentParser:
         choices=EXPERIENCE_STATUS_CHOICES,
         help="experience outcome state (default: completed on creation, unchanged on update)",
     )
-    experience_tags = experience_upsert.add_mutually_exclusive_group()
-    experience_tags.add_argument("--tag", action="append", default=None, help="search tag")
-    experience_tags.add_argument(
-        "--clear-tags", action="store_true", help="remove every knowledge tag"
+    experience_upsert.add_argument(
+        "--tag",
+        action="append",
+        help="registered tag, including exactly one domain/<topic>[/<detail>] (repeatable)",
     )
     experience_evidence = experience_upsert.add_mutually_exclusive_group()
     experience_evidence.add_argument(
@@ -314,10 +314,10 @@ def build_parser() -> argparse.ArgumentParser:
     memory_upsert.add_argument("--memory-id", default=None, help="stable memory ID")
     memory_upsert.add_argument("--title", required=True, help="memory title")
     memory_upsert.add_argument("--summary", required=True, help="reusable principle")
-    memory_tags = memory_upsert.add_mutually_exclusive_group()
-    memory_tags.add_argument("--tag", action="append", default=None, help="search tag")
-    memory_tags.add_argument(
-        "--clear-tags", action="store_true", help="remove every knowledge tag"
+    memory_upsert.add_argument(
+        "--tag",
+        action="append",
+        help="registered tag, including exactly one domain/<topic>[/<detail>] (repeatable)",
     )
     memory_upsert.add_argument(
         "--source-experience",
@@ -451,6 +451,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--expected-updated-at",
         default=None,
         help="taxonomy revision returned by tag browse or search",
+    )
+    tag_describe.add_argument(
+        "--approve-new-root",
+        action="store_true",
+        help="confirm explicit user approval to add this top-level tree",
     )
     tag_describe.set_defaults(handler=run_tag_describe)
 
@@ -869,7 +874,6 @@ def run_experience_upsert(args: argparse.Namespace) -> int:
     """Create or update an experience from CLI arguments."""
     project = Path(args.project)
     vault = get_active_vault()
-    tags = [] if args.clear_tags else args.tag
     evidence = [] if args.clear_evidence else args.evidence
     related_experiences = [] if args.clear_related_experiences else args.related_experience
     supersedes = [] if args.clear_supersedes else args.supersedes
@@ -881,7 +885,7 @@ def run_experience_upsert(args: argparse.Namespace) -> int:
         status=args.status,
         experience_id=args.experience_id,
         filename=None,
-        tags=list(tags) if tags is not None else None,
+        tags=args.tag,
         evidence=list(evidence) if evidence is not None else None,
         related_experiences=(
             list(related_experiences) if related_experiences is not None else None
@@ -922,7 +926,6 @@ def run_memory_upsert(args: argparse.Namespace) -> int:
     """Create or update project or shared memory from CLI arguments."""
     project = Path(args.project)
     vault = get_active_vault()
-    tags = [] if args.clear_tags else args.tag
     path = upsert_memory_at(
         vault,
         resolve_registered_project_id(project, vault),
@@ -930,7 +933,7 @@ def run_memory_upsert(args: argparse.Namespace) -> int:
         summary=args.summary,
         memory_id=args.memory_id,
         filename=None,
-        tags=list(tags) if tags is not None else None,
+        tags=args.tag,
         source_experiences=(
             list(args.source_experience) if args.source_experience is not None else None
         ),
@@ -1084,9 +1087,11 @@ def run_tag_describe(args: argparse.Namespace) -> int:
         tag=args.tag,
         description=args.description,
         expected_updated_at=args.expected_updated_at,
+        approve_new_root=args.approve_new_root,
     )
     payload = {
         "tag": args.tag,
+        "taxonomy_schema_version": taxonomy.schema_version,
         "description": taxonomy.descriptions[args.tag],
         "taxonomy_updated_at": taxonomy.updated_at,
     }
@@ -1130,7 +1135,7 @@ def run_document_search(args: argparse.Namespace, *, kind: str, statuses: list[s
         status = f' status="{entry.status}"' if filters.include_archived else ""
         print(
             f'project="{entry.project_id}" id="{entry.document_id}" '
-            f'title="{entry.title}" path="{entry.path}"{status}'
+            f'title="{entry.title}" address="{entry.address or ""}" path="{entry.path}"{status}'
         )
     return 0
 

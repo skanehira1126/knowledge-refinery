@@ -7,8 +7,10 @@ from knowledge_refinery.experience_ops import upsert_memory_at
 from knowledge_refinery.tag_ops import browse_knowledge_tags
 from knowledge_refinery.tag_ops import search_knowledge_tags
 from knowledge_refinery.tag_ops import update_tag_description
+from knowledge_refinery.tag_taxonomy import read_tag_taxonomy
 from knowledge_refinery.vault_ops import init_vault
 from knowledge_refinery.vault_ops import setup_project
+from tests._support import register_tags
 
 
 def _configured_vault(tmp_path: Path) -> tuple[Path, Path]:
@@ -40,6 +42,7 @@ def _record_experience(vault: Path, project_id: str, experience_id: str, tag: st
 
 def test_browse_tags_traverses_one_level_with_descriptions_and_usage(tmp_path: Path) -> None:
     vault, _ = _configured_vault(tmp_path)
+    register_tags(vault, "domain/ml", "domain/ml/feature-selection")
     _record_experience(vault, "product", "feature-selection", "domain/ml/feature-selection")
     upsert_memory_at(
         vault,
@@ -72,7 +75,7 @@ def test_browse_tags_traverses_one_level_with_descriptions_and_usage(tmp_path: P
 
     children = browse_knowledge_tags(vault, "product", parent_tag="domain")
     assert [item["tag"] for item in children["tags"]] == ["domain/ml"]
-    assert children["tags"][0]["description"] is None
+    assert children["tags"][0]["defined"] is True
     assert children["tags"][0]["document_count"] == 2
 
     leaves = browse_knowledge_tags(vault, "product", parent_tag="domain/ml")
@@ -82,13 +85,11 @@ def test_browse_tags_traverses_one_level_with_descriptions_and_usage(tmp_path: P
 
 def test_tag_descriptions_are_revisioned_and_searchable(tmp_path: Path) -> None:
     vault, _ = _configured_vault(tmp_path)
-    _record_experience(vault, "product", "feature-selection", "domain/ml/feature-selection")
-
     created = update_tag_description(
         vault,
         tag="domain/ml",
         description="機械学習モデルと分析手法",
-        expected_updated_at=None,
+        expected_updated_at=read_tag_taxonomy(vault).updated_at,
     )
     assert created.updated_at is not None
     matches = search_knowledge_tags(vault, "product", terms=["機械学習", "分析"])
@@ -116,12 +117,19 @@ def test_all_projects_controls_tag_usage_scope(tmp_path: Path) -> None:
     other = tmp_path / "other"
     other.mkdir()
     setup_project(other, vault, project_id="other")
-    _record_experience(vault, "other", "search-timeout", "issue/performance/timeout")
+    register_tags(vault, "domain/search", "domain/search/timeout")
+    _record_experience(vault, "other", "search-timeout", "domain/search/timeout")
 
-    local = browse_knowledge_tags(vault, "product", parent_tag="issue")
-    assert local["tags"] == []
-    across_vault = browse_knowledge_tags(vault, "product", parent_tag="issue", all_projects=True)
-    assert [item["tag"] for item in across_vault["tags"]] == ["issue/performance"]
+    local = browse_knowledge_tags(vault, "product", parent_tag="domain")
+    assert local["tags"][0]["document_count"] == 0
+    unused = browse_knowledge_tags(vault, "product", parent_tag="domain/search/timeout")
+    unknown = browse_knowledge_tags(vault, "product", parent_tag="domain/search/missing")
+    assert unused["tags"] == unknown["tags"] == []
+    assert unused["parent"] and unused["parent"]["defined"]
+    assert unused["parent"]["document_count"] == 0
+    assert unknown["parent"] is None
+    across_vault = browse_knowledge_tags(vault, "product", parent_tag="domain", all_projects=True)
+    assert [item["tag"] for item in across_vault["tags"]] == ["domain/search"]
     assert across_vault["tags"][0]["document_count"] == 1
 
 
@@ -130,6 +138,7 @@ def test_browse_includes_shared_memory_in_current_project_scope(tmp_path: Path) 
     other = tmp_path / "other"
     other.mkdir()
     setup_project(other, vault, project_id="other")
+    register_tags(vault, "domain/testing", "task/testing", "task/testing/regression")
     _record_experience(vault, "product", "product-trial", "domain/testing")
     _record_experience(vault, "other", "other-trial", "domain/testing")
     upsert_memory_at(
@@ -139,7 +148,7 @@ def test_browse_includes_shared_memory_in_current_project_scope(tmp_path: Path) 
         summary="変更後は回帰テストを実施する",
         memory_id="regression-principle",
         filename=None,
-        tags=["task/testing/regression"],
+        tags=["domain/testing", "task/testing/regression"],
         source_experiences=["product/product-trial", "other/other-trial"],
         shared=True,
         confidence="high",
@@ -163,3 +172,77 @@ def test_tag_description_rejects_invalid_paths(tmp_path: Path, tag: str) -> None
             description="不正なtag",
             expected_updated_at=None,
         )
+
+
+def test_vault_seeds_five_trees_and_preserves_tag_master_on_force(tmp_path: Path) -> None:
+    vault, _ = _configured_vault(tmp_path)
+    roots = browse_knowledge_tags(vault, "product")
+    assert roots["taxonomy_schema_version"] == 2
+    assert {item["tag"] for item in roots["tags"]} == {
+        "domain",
+        "artifact",
+        "task",
+        "tech",
+        "issue",
+    }
+    assert all(item["defined"] and item["description"] for item in roots["tags"])
+    register_tags(vault, "domain/ml")
+    init_vault(vault, force=True)
+    assert read_tag_taxonomy(vault).descriptions["domain/ml"] == "Test: domain/ml"
+
+
+def test_v1_tree_is_read_only_until_parent_definitions_are_saved(tmp_path: Path) -> None:
+    vault, _ = _configured_vault(tmp_path)
+    path = vault / "knowledge-tags.yaml"
+    original = """schema_version: 1
+updated_at: '2026-07-18T00:00:00+00:00'
+tags:
+  domain/ml/features:
+    description: 特徴量
+  tech/python/async:
+    description: 非同期処理
+"""
+    path.write_text(original, encoding="utf-8")
+    legacy = browse_knowledge_tags(vault, "product", parent_tag="domain")
+    assert legacy["taxonomy_schema_version"] == 1
+    assert legacy["tags"][0]["defined"] is False
+    with pytest.raises(ValueError, match="Upgrade.*v2.*domain/ml"):
+        _record_experience(vault, "product", "trial", "domain/ml/features")
+    assert path.read_text(encoding="utf-8") == original
+
+    repaired = update_tag_description(
+        vault,
+        tag="domain/ml",
+        description="機械学習",
+        expected_updated_at=legacy["taxonomy_updated_at"],
+    )
+    assert repaired.schema_version == 1
+    upgraded = update_tag_description(
+        vault,
+        tag="tech/python",
+        description="Python",
+        expected_updated_at=repaired.updated_at,
+    )
+    assert upgraded.schema_version == 2
+    assert read_tag_taxonomy(vault).descriptions["domain/ml/features"] == "特徴量"
+    _record_experience(vault, "product", "trial", "domain/ml/features")
+
+
+def test_new_tag_requires_description_and_registered_parent(tmp_path: Path) -> None:
+    vault, _ = _configured_vault(tmp_path)
+    original = read_tag_taxonomy(vault)
+    with pytest.raises(ValueError, match="parent tag first: domain/ml"):
+        update_tag_description(
+            vault,
+            tag="domain/ml/features",
+            description="特徴量",
+            expected_updated_at=original.updated_at,
+        )
+    with pytest.raises(ValueError, match="description must not be empty"):
+        update_tag_description(
+            vault,
+            tag="domain/ml",
+            description=" ",
+            expected_updated_at=original.updated_at,
+        )
+    assert read_tag_taxonomy(vault) == original

@@ -6,6 +6,7 @@ import yaml
 
 from knowledge_refinery.cli import build_parser
 from knowledge_refinery.cli import main
+from tests._support import register_tags
 
 
 @pytest.mark.parametrize(
@@ -274,6 +275,7 @@ def test_cli_upsert_preserves_omitted_fields_and_exact_get_returns_json(
     )
     capsys.readouterr()
 
+    register_tags(vault, "domain/test")
     for experience_id in ("related", "old"):
         assert (
             main(
@@ -288,6 +290,8 @@ def test_cli_upsert_preserves_omitted_fields_and_exact_get_returns_json(
                     experience_id,
                     "--purpose",
                     "support relationship validation",
+                    "--tag",
+                    "domain/test",
                 ]
             )
             == 0
@@ -436,6 +440,7 @@ def test_cli_upsert_preserves_omitted_fields_and_exact_get_returns_json(
     assert main([*query, "--include-archived"]) == 0
     line = capsys.readouterr().out
     assert 'id="rule"' in line and 'status="archived"' in line
+    assert 'address="domain/test"' in line
     assert main(["memory", "get", "rule", "--project", str(project)]) == 0
     assert json.loads(capsys.readouterr().out)["header"] == retired
 
@@ -496,6 +501,7 @@ def test_cli_browses_searches_and_describes_tags(
         )
         == 0
     )
+    register_tags(vault, "domain/test", "issue/performance", "issue/performance/timeout")
     assert (
         main(
             [
@@ -511,6 +517,8 @@ def test_cli_browses_searches_and_describes_tags(
                 "原因を調べる",
                 "--tag",
                 "issue/performance/timeout",
+                "--tag",
+                "domain/test",
             ]
         )
         == 0
@@ -531,6 +539,8 @@ def test_cli_browses_searches_and_describes_tags(
                 "issue/performance",
                 "--description",
                 "実行速度と資源効率の問題",
+                "--expected-updated-at",
+                browsed["taxonomy_updated_at"],
             ]
         )
         == 0
@@ -641,7 +651,7 @@ def test_cli_can_disable_status_and_reenable_project(
     assert drift["runtime"][-1] == {
         "name": "version_match",
         "ok": False,
-        "detail": "cli=0.10.2, mcp=0.1.0",
+        "detail": "cli=0.11.0, mcp=0.1.0",
     }
 
 
@@ -677,7 +687,7 @@ def test_doctor_reports_malformed_vault_documents(
     diagnosis = json.loads(capsys.readouterr().out)
     documents = next(check for check in diagnosis["runtime"] if check["name"] == "vault_documents")
     assert documents["ok"] is False
-    assert documents["detail"] == "checked=1, errors=1"
+    assert documents["detail"] == "checked=2, errors=1"
     assert documents["errors"] == [
         {
             "path": "projects/project/experiences/broken.md",
@@ -876,3 +886,51 @@ def test_vault_status_is_read_only_and_rejects_an_inactive_vault(
     assert {p: p.read_bytes() for p in vault.rglob("*") if p.is_file()} == before
     assert main(["vault", "status", "--target", str(other), "--json"]) == 2
     assert "does not match the active vault" in capsys.readouterr().err
+
+
+def test_tag_cli_confirms_new_roots_and_rejects_unknown_document_tags(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("REFINERY_CONFIG", str(tmp_path / "config.yaml"))
+    vault = tmp_path / "vault"
+    project = tmp_path / "product"
+    project.mkdir()
+    assert main(["vault", "init", "--root", str(vault)]) == 0
+    assert main(["project", "setup", "--target", str(project), "--vault", str(vault)]) == 0
+    capsys.readouterr()
+    assert main(["tag", "browse", "--project", str(project)]) == 0
+    revision = json.loads(capsys.readouterr().out)["taxonomy_updated_at"]
+    command = [
+        "tag",
+        "describe",
+        "--project",
+        str(project),
+        "--tag",
+        "region",
+        "--description",
+        "地域",
+        "--expected-updated-at",
+        revision,
+    ]
+    assert main(command) == 2
+    assert "approval" in capsys.readouterr().err
+    assert main([*command, "--approve-new-root"]) == 0
+    assert json.loads(capsys.readouterr().out)["taxonomy_schema_version"] == 2
+    assert (
+        main(
+            [
+                "experience",
+                "upsert",
+                "--project",
+                str(project),
+                "--title",
+                "Trial",
+                "--purpose",
+                "Test",
+                "--tag",
+                "domain/missing",
+            ]
+        )
+        == 2
+    )
+    assert "Unregistered" in capsys.readouterr().err

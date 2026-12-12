@@ -13,7 +13,6 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import ContentBlock
 from mcp.types import Tool
 from mcp.types import ToolAnnotations
-import yaml
 
 from knowledge_refinery import get_version
 from knowledge_refinery.config_ops import get_active_vault
@@ -54,7 +53,8 @@ from knowledge_refinery.tag_ops import TagSearchResult
 from knowledge_refinery.tag_ops import browse_knowledge_tags
 from knowledge_refinery.tag_ops import search_knowledge_tags
 from knowledge_refinery.tag_ops import update_tag_description
-from knowledge_refinery.tag_ops import validate_tag_taxonomy
+from knowledge_refinery.tag_taxonomy import TagTaxonomy
+from knowledge_refinery.tag_taxonomy import read_tag_taxonomy
 from knowledge_refinery.vault_ops import PROJECT_METADATA
 from knowledge_refinery.vault_ops import PROJECT_METADATA_SCHEMA_VERSION
 from knowledge_refinery.vault_ops import VaultContext
@@ -76,6 +76,7 @@ _ARGUMENT_HINTS = {
     "refinery_search_memory": 'Use terms=["word"] for text and scopes=["project", "shared"].',
     "refinery_list_issues": "Use project_id, status or tag to filter issues.",
     "refinery_list_handoffs": "Use project_id to select a project.",
+    "refinery_update_tag_description": "Use approve_new_root only with explicit user approval.",
     "refinery_record_experience": "Use tags for the list of knowledge tags.",
     "refinery_record_memory": "Use tags for the list of knowledge tags.",
 }
@@ -104,6 +105,10 @@ class _RefineryMCP(FastMCP):
                 raise ValueError(
                     f"Unknown arguments: {', '.join(sorted(unknown))}. {_ARGUMENT_HINTS[name]}"
                 )
+        if name == "refinery_update_tag_description" and not isinstance(
+            arguments.get("approve_new_root", False), bool
+        ):
+            raise ValueError("approve_new_root must be a boolean")
         return await super().call_tool(name, arguments)
 
 
@@ -122,7 +127,8 @@ mcp = _RefineryMCP(
         "shared memoryの新規作成・昇格とknowledgeの削除には明示承認が必要です。"
         "通常repoではcurrent projectとshared memoryを先に検索し、"
         "必要な場合だけselected projectsまたは"
-        "vault全体へ広げてください。更新では省略fieldを保持し、空listは明示clearです。"
+        "vault全体へ広げてください。経験・原則のtagsは登録済みのdomain配下1件と任意の補助タグです。"
+        "新しい最上位タグの追加には利用者の明示承認が必要です。"
         "handoffは明示された引き継ぎ操作専用です。通常のknowledge検索・記録には含めません。"
         "handoffの一覧・取得はproject_idによるactive vaultの参照で、repository pathは不要です。"
         "一覧でproject_idを省略すると全projectを対象にします。"
@@ -185,6 +191,7 @@ def _entry(entry: Any, vault: Path) -> dict[str, object]:
         "scope": entry.scope,
         "confidence": entry.confidence,
         "tags": list(entry.tags),
+        "address": entry.address,
         "recorded_at": entry.recorded_at,
         "updated_at": entry.updated_at,
         "path": str(entry.path.relative_to(vault)),
@@ -334,7 +341,7 @@ def refinery_browse_knowledge_tags(
     all_projects: bool = False,
     vault_context: VaultContext | None = None,
 ) -> TagBrowseResult:
-    """Knowledge tagを指定階層の直下だけ、説明と利用件数を付けて取得します。"""
+    """指定したタグ自身と直下の子を、定義の有無・説明・利用件数とともに取得します。"""
     vault = get_active_vault()
     project_id = _knowledge_project_id(vault, project_path, vault_context)
     return browse_knowledge_tags(
@@ -370,8 +377,9 @@ def refinery_update_tag_description(
     description: str,
     expected_updated_at: str | None = None,
     vault_context: VaultContext | None = None,
+    approve_new_root: bool = False,
 ) -> dict[str, object]:
-    """Knowledge tagの説明をtaxonomyの現在revisionを使って登録・更新します。"""
+    """タグを親から順に登録します。新しい最上位タグのみ明示承認後にapprove_new_rootを指定します。"""
     vault = get_active_vault()
     _knowledge_project_id(vault, project_path, vault_context)
     taxonomy = update_tag_description(
@@ -379,11 +387,13 @@ def refinery_update_tag_description(
         tag=tag,
         description=description,
         expected_updated_at=expected_updated_at,
+        approve_new_root=approve_new_root,
     )
     return {
         "tag": tag,
         "description": taxonomy.descriptions[tag],
         "taxonomy_updated_at": taxonomy.updated_at,
+        "taxonomy_schema_version": taxonomy.schema_version,
     }
 
 
@@ -466,7 +476,7 @@ def refinery_record_experience(
     clear_confidence: bool = False,
     vault_context: VaultContext | None = None,
 ) -> dict[str, str]:
-    """experienceを作成・更新します。更新の省略fieldは保持し、空listはclearします。"""
+    """experienceを保存します。登録済みのdomain配下1件をtagsに含め、更新時の省略は保持します。"""
     vault = get_active_vault()
     project_id = _knowledge_project_id(vault, project_path, vault_context, require_project=True)
     assert project_id is not None
@@ -569,7 +579,7 @@ def refinery_record_memory(
     clear_confidence: bool = False,
     vault_context: VaultContext | None = None,
 ) -> dict[str, object]:
-    """memoryを作成・更新します。更新の省略fieldは保持し、空listはclearします。"""
+    """memoryを保存します。登録済みのdomain配下1件をtagsに含め、更新時の省略は保持します。"""
     vault = get_active_vault()
     project_id = _knowledge_project_id(vault, project_path, vault_context)
     path, header = record_memory_at(
@@ -719,6 +729,18 @@ def refinery_delete_handoff(
     )
 
 
+def _validated_taxonomy(vault: Path, errors: list[dict[str, str]]) -> TagTaxonomy | None:
+    try:
+        taxonomy = read_tag_taxonomy(vault)
+        taxonomy.require_current()
+    except (OSError, ValueError) as error:
+        errors.append({"path": TAG_TAXONOMY, "error": str(error)})
+        return None
+    if taxonomy.updated_at is None:
+        errors.append({"path": TAG_TAXONOMY, "error": "Missing tag master. Run vault init."})
+    return taxonomy
+
+
 @mcp.tool()
 def refinery_validate(vault_context: VaultContext | None = None) -> dict[str, object]:
     """active vaultのtaxonomy、project metadata、experience、memory、handoffを検証します。"""
@@ -726,13 +748,9 @@ def refinery_validate(vault_context: VaultContext | None = None) -> dict[str, ob
     errors: list[dict[str, str]] = []
     checked = 0
     seen_ids: dict[tuple[str, str | None, str], Path] = {}
-    taxonomy_path = vault / TAG_TAXONOMY
-    if taxonomy_path.is_file():
-        try:
-            validate_tag_taxonomy(yaml.safe_load(taxonomy_path.read_text(encoding="utf-8")))
-            checked += 1
-        except (OSError, ValueError, yaml.YAMLError) as error:
-            errors.append({"path": str(taxonomy_path.relative_to(vault)), "error": str(error)})
+    taxonomy = _validated_taxonomy(vault, errors)
+    if taxonomy is not None and taxonomy.updated_at is not None:
+        checked += 1
     for project_store in sorted((vault / "projects").iterdir()):
         if not project_store.is_dir():
             continue
@@ -761,6 +779,10 @@ def refinery_validate(vault_context: VaultContext | None = None) -> dict[str, ob
             else:
                 validate_memory_source_references(vault, header)
                 validate_memory_successor(vault, header)
+            if taxonomy is not None:
+                tags = header["tags"]
+                assert isinstance(tags, list)
+                taxonomy.validate_assignment(tags)
             checked += 1
         except (OSError, ValueError, RefineryCliError) as error:
             errors.append({"path": str(path.relative_to(vault)), "error": str(error)})

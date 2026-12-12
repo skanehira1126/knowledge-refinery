@@ -15,6 +15,7 @@ from knowledge_refinery.storage_ops import atomic_write_text
 from knowledge_refinery.storage_ops import interprocess_lock
 from knowledge_refinery.vault_ops import init_vault
 from knowledge_refinery.vault_ops import setup_project
+from tests._support import register_tags
 
 
 def test_atomic_write_replaces_content_without_temporary_files(tmp_path: Path) -> None:
@@ -72,6 +73,7 @@ def _configured_vault(tmp_path: Path) -> tuple[Path, Path]:
     project = tmp_path / "project"
     project.mkdir()
     init_vault(vault)
+    register_tags(vault, "domain/test")
     setup_project(project, vault, project_id="project")
     return vault, project
 
@@ -86,7 +88,7 @@ def test_concurrent_experience_updates_remain_coherent(tmp_path: Path) -> None:
         status="completed",
         experience_id="concurrent",
         filename=None,
-        tags=[],
+        tags=["domain/test"],
         evidence=[],
         related_experiences=[],
         supersedes=[],
@@ -106,7 +108,7 @@ def test_concurrent_experience_updates_remain_coherent(tmp_path: Path) -> None:
                 status="completed",
                 experience_id="concurrent",
                 filename=None,
-                tags=[],
+                tags=["domain/test"],
                 evidence=[],
                 related_experiences=[],
                 supersedes=[],
@@ -142,7 +144,7 @@ def test_concurrent_memory_updates_remain_coherent(tmp_path: Path) -> None:
         status="completed",
         experience_id="source",
         filename=None,
-        tags=[],
+        tags=["domain/test"],
         evidence=[],
         related_experiences=[],
         supersedes=[],
@@ -157,7 +159,7 @@ def test_concurrent_memory_updates_remain_coherent(tmp_path: Path) -> None:
         summary="initial-summary",
         memory_id="concurrent-memory",
         filename=None,
-        tags=[],
+        tags=["domain/test"],
         source_experiences=["source"],
         shared=False,
         confidence="high",
@@ -175,7 +177,7 @@ def test_concurrent_memory_updates_remain_coherent(tmp_path: Path) -> None:
                 summary=f"summary-{index}",
                 memory_id="concurrent-memory",
                 filename=None,
-                tags=[],
+                tags=["domain/test"],
                 source_experiences=["source"],
                 shared=False,
                 confidence="high",

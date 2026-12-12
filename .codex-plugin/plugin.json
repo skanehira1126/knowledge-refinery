@@ -1,6 +1,6 @@
 {
   "name": "knowledge-refinery",
-  "version": "0.10.2",
+  "version": "0.11.0",
   "description": "複数projectのexperienceとmemoryをローカル中央vaultで管理するrefinery",
   "author": {
     "name": "Shinichi Kanehira",

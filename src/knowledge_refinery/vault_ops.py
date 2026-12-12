@@ -14,6 +14,8 @@ import yaml
 from knowledge_refinery import get_version
 from knowledge_refinery.storage_ops import atomic_write_text
 from knowledge_refinery.storage_ops import interprocess_lock
+from knowledge_refinery.tag_taxonomy import TAG_TAXONOMY
+from knowledge_refinery.tag_taxonomy import initialize_taxonomy
 
 
 PROJECT_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
@@ -207,6 +209,8 @@ def init_vault(root: Path, *, force: bool = False) -> VaultInitResult:
         migrate_marker = path == marker and marker.is_file() and read_vault_id(root) is None
         if _write_if_needed(path, content, force=force or migrate_marker):
             changed.append(path)
+    if initialize_taxonomy(root):
+        changed.append(root / TAG_TAXONOMY)
     gitignore = root / ".gitignore"
     if _ensure_gitignore(gitignore, "/.obsidian/"):
         changed.append(gitignore)
@@ -877,7 +881,7 @@ Open this vault directly and use the Plugin's refinery-maintenance skill for kno
 - `projects/<project_id>/memory`: reusable project-specific principles
 - `projects/<project_id>/context/<target>.md`: optional Markdown for a specific Codex hook
 - `shared/memory`: principles supported across projects
-- `knowledge-tags.yaml`: optional descriptions for the shared Knowledge tag taxonomy
+- `knowledge-tags.yaml`: shared address and auxiliary tag trees for knowledge documents
 """
 
 
@@ -898,7 +902,9 @@ def _vault_agents() -> str:
 - Keep one experience per Markdown file and avoid a global mutable index.
 - Promote only repeatedly useful principles into memory.
 - Use `shared/memory` only for cross-project principles.
-- Keep Knowledge tag descriptions stable and factual in `knowledge-tags.yaml`.
+- Register each tag with a description in `knowledge-tags.yaml` before use. Assign exactly
+  one address under `domain/` to each experience and memory. Obtain explicit user approval
+  to create a top-level tree. Under existing trees, register missing paths parent first.
 - Do not store credentials, tokens, personal or customer data, or unredacted sensitive logs.
 - Preserve current revisions, supporting sources, and unrelated edits when updating knowledge.
 - Revise existing project and shared memories as the evidence changes. Archive with a reason

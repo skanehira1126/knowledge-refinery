@@ -5,7 +5,7 @@
 ```yaml
 schema_version: 2
 managed_by: knowledge-refinery
-cli_version: 0.10.2
+cli_version: 0.11.0
 vault_id: 0123456789abcdef0123456789abcdef
 ```
 
@@ -161,7 +161,7 @@ superseded_by: blanks-by-format
 
 Experienceとmemoryの更新では、現在の`updated_at`を`expected_updated_at`へ渡します。
 保存文書の`updated_at`とexperienceの`recorded_at`は必須で、timezone付きISO 8601にします。
-optional fieldを省略すると現在値を保持し、空listを明示したlist fieldだけをclearします。
+optional fieldを省略すると現在値を保持します。evidenceと関係のlistは空listで消去できます。
 confidenceのclearは`clear_confidence: true`で明示します。作成前にstable IDを決め、結果不明の
 createをretryする前にexact getまたはID検索で保存済みか確認します。
 
@@ -169,36 +169,58 @@ createをretryする前にexact getまたはID検索で保存済みか確認し�
 
 Experienceとmemoryの`tags`は、`/`で区切った1〜3階層です。各segmentは
 lowercaseの英数字かhyphenを使い、空segment、重複tag、4階層以上は拒否します。
-先頭segmentは`domain`、`artifact`、`task`、`tech`、`issue`のいずれかに固定します。
+すべてのタグをマスターに登録し、`domain/<topic>` または `domain/<topic>/<detail>` をちょうど1件含めます。
+`domain` 単体、住所の複数指定、`tags: []` は保存できません。順序は任意で、補助タグは複数指定できます。
 
 ```yaml
 tags:
   - domain/ml/feature-selection
-  - artifact/cli/search
+  - tech/python
 ```
 
-Project metadataの`tags`はproject発見用の別fieldです。Knowledge tagの階層とは混合せず、
-project metadataでは引き続きlowercase kebab-caseの単一segmentを使います。
+住所は `tags` から取得します。文書のschemaは2のまま、ファイル名や保存先も変わりません。
+project metadataの発見用タグ、issueのラベル、handoffにはこの条件を適用しません。
 
-## Knowledge tag taxonomy
+## Knowledge tag taxonomy {#knowledge-tag-taxonomy}
 
-tagの説明を追加すると、中央vault直下の`knowledge-tags.yaml`へ保存します。利用件数は
-Experienceとmemoryから動的に集計するため、このファイルには保存しません。
+中央vault直下の `knowledge-tags.yaml` は全project共通です。`vault init` は初期の5軸を作成し、
+既存のマスターは `--force` 指定時も保持します。各パスに空白だけでない説明と、ルート以外では
+登録済みの親が必要です。利用件数は文書から集計します。
 
 ```yaml
-schema_version: 1
-updated_at: '2026-07-18T00:00:00+00:00'
+schema_version: 2
+updated_at: '2026-12-12T00:00:00+00:00'
 tags:
   domain:
     description: 対象となる業務・知識領域
+  artifact:
+    description: 作成・変更した成果物の種類
+  task:
+    description: 実施した作業の種類
+  tech:
+    description: ナレッジ内で扱う技術
+  issue:
+    description: 発生した問題や障害の分類
   domain/ml:
     description: 機械学習モデルと分析手法
+  domain/ml/feature-selection:
+    description: 特徴量の選択手法と評価
+  tech/python:
+    description: Python言語と実行環境
 ```
 
-tag keyにはKnowledge tagと同じ形式を使い、descriptionは空にできません。ファイルがない
-vaultでも`domain`、`artifact`、`task`、`tech`、`issue`の標準説明を読み取り専用の既定値として
-返します。最初の説明登録ではrevisionを省略し、ファイル作成後の更新ではbrowseまたはsearchが
-返した`taxonomy_updated_at`を指定します。
+登録・更新には直前の `taxonomy_updated_at` を使います。新しい最上位タグは利用者が
+名称・意味・影響を明示承認した場合だけ追加します。追加したツリーは補助タグに使えます。
+
+### 既存vaultの移行 {#tag-migration}
+
+検索や参照による書き換えはありません。移行は対象vaultの変更を依頼されたときに行います。
+マスターと文書の変更は別々に保存されます。
+
+1. `refinery_validate` と `refinery_browse_knowledge_tags` でマスターの版、未登録の親、利用状況を確認します。ファイルがない場合は初期5軸が表示され、`taxonomy_updated_at` はnullです。最初のタグ登録時にrevisionを省略するとv2が作成されます。
+2. v1では、未登録の親に説明を付けて上から順に登録します。既存の説明は引き継がれ、最後の親を補うとv2になります。親が揃っている場合は既存の説明1件を同じ内容で再保存します。各更新には直前のrevisionを使い、戻り値の `taxonomy_schema_version` が2になったことを確認します。[MCPでの登録](mcp.md#knowledge-tags)・[CLIでの登録](cli.md#knowledge-tags)
+3. もう一度 `refinery_validate` で文書ごとの問題を確認します。既に使われているタグも、未定義なら意味と重複を確認して登録します。住所がない、または複数ある文書には本文に合う住所を1件選び、必要な補助タグとともに元のIDと最新revisionで保存します。アーカイブ済みの文書も検査対象です。
+4. 対象を読み戻し、`refinery_validate` とvaultの差分を確認します。旧文書の本文や住所は自動で変更されません。検索では、住所を確定できない記録も `address: null` で取得できます。
 
 ## Handoff {#handoff}
 

@@ -1,6 +1,9 @@
 # Record an experience
 
-1. Before creating an experience, choose a stable, descriptive lowercase slug for `experience_id`. Record one integrated document with `refinery_record_experience`; do not split the attempt and its evaluation into separate records. Creating a new experience omits `expected_updated_at`. Updating an existing experience requires the exact `updated_at` returned by `refinery_get_experience` or the prior record response. On update, omitted optional fields are preserved, an explicit empty list clears a list field, and `clear_confidence: true` explicitly clears confidence. If the revision is stale, read and reconcile before retrying.
+For new records or tag changes, [select a registered address](../../knowledge-tags.md)
+and any auxiliary tags before writing.
+
+1. Before creating an experience, choose a stable, descriptive lowercase slug for `experience_id`. Record one integrated document with `refinery_record_experience`; do not split the attempt and its evaluation into separate records. Creating a new experience omits `expected_updated_at`. Updating an existing experience requires the exact `updated_at` returned by `refinery_get_experience` or the prior record response. On update, omitted optional fields are preserved, an explicit empty list clears evidence or relationship lists, and `clear_confidence: true` explicitly clears confidence. If the revision is stale, read and reconcile before retrying.
 2. Check that the MCP result has `isError: false` and returns the intended `experience_id`.
    Read that ID with `refinery_get_experience` and verify the saved content before reporting success.
 
@@ -56,5 +59,3 @@ or a session ID with the call or record position. If the only input or output is
 include the decisive measurements and conditions in the body and identify the temporary reference.
 
 Link related or superseded experience IDs when known, and do not invent evidence that was not inspected.
-
-When assigning tags, read [knowledge-tags.md](../../knowledge-tags.md).

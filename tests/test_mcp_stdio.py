@@ -17,6 +17,7 @@ from knowledge_refinery.mcp_server import refinery_record_experience
 from knowledge_refinery.mcp_server import refinery_record_memory
 from knowledge_refinery.vault_ops import init_vault
 from knowledge_refinery.vault_ops import setup_project
+from tests._support import register_tags
 
 
 def test_stdio_server_lists_expected_tools(
@@ -29,10 +30,19 @@ def test_stdio_server_lists_expected_tools(
     init_vault(vault)
     setup_project(project, vault, project_id="product")
     set_active_vault(vault)
+    register_tags(vault, "domain/test")
     refinery_record_experience(
-        str(project), "Test", "Search", "completed", "Result", experience_id="trial"
+        str(project),
+        "Test",
+        "Search",
+        "completed",
+        "Result",
+        experience_id="trial",
+        tags=["domain/test"],
     )
-    refinery_record_memory(str(project), "Test", "Search", ["trial"], memory_id="principle")
+    refinery_record_memory(
+        str(project), "Test", "Search", ["trial"], memory_id="principle", tags=["domain/test"]
+    )
 
     async def exercise_server() -> None:
         root = Path(__file__).resolve().parent.parent
@@ -53,6 +63,24 @@ def test_stdio_server_lists_expected_tools(
             async with ClientSession(reader, writer) as session:
                 await session.initialize()
                 result = await session.list_tools()
+                branch = await session.call_tool(
+                    "refinery_browse_knowledge_tags",
+                    {"project_path": str(project), "parent_tag": "domain/test"},
+                )
+                assert not branch.isError and branch.structuredContent
+                assert branch.structuredContent["parent"]["document_count"] == 2
+                assert branch.structuredContent["tags"] == []
+                invalid_approval = await session.call_tool(
+                    "refinery_update_tag_description",
+                    {
+                        "project_path": str(project),
+                        "tag": "custom",
+                        "description": "Custom tree",
+                        "expected_updated_at": branch.structuredContent["taxonomy_updated_at"],
+                        "approve_new_root": "yes",
+                    },
+                )
+                assert invalid_approval.isError
                 for name in ("refinery_search_experiences", "refinery_search_memory"):
                     args = {"project_path": str(project)}
                     listing = await session.call_tool(name, args)
@@ -267,7 +295,7 @@ def test_stdio_server_lists_expected_tools(
                 "明示された削除対象として確認済みrevisionのarchived引き継ぎ1件を削除します。"
             ),
             "refinery_browse_knowledge_tags": (
-                "Knowledge tagを指定階層の直下だけ、説明と利用件数を付けて取得します。"
+                "指定したタグ自身と直下の子を、定義の有無・説明・利用件数とともに取得します。"
             ),
             "refinery_get_experience": (
                 "experience IDまたはproject-id/experience-idを指定してexperienceを取得します。"
@@ -289,10 +317,10 @@ def test_stdio_server_lists_expected_tools(
             ),
             "refinery_get_issue": "issue IDで本文・完了条件・更新履歴・revisionを取得します。",
             "refinery_record_experience": (
-                "experienceを作成・更新します。更新の省略fieldは保持し、空listはclearします。"
+                "experienceを保存します。登録済みのdomain配下1件をtagsに含め、更新時の省略は保持します。"
             ),
             "refinery_record_memory": (
-                "memoryを作成・更新します。更新の省略fieldは保持し、空listはclearします。"
+                "memoryを保存します。登録済みのdomain配下1件をtagsに含め、更新時の省略は保持します。"
             ),
             "refinery_archive_memory": (
                 "確認済みrevisionのmemoryを通常検索から外し、理由と任意の後継参照を旧側に保存します。"
@@ -312,7 +340,7 @@ def test_stdio_server_lists_expected_tools(
                 "空listは対象listを消去します。"
             ),
             "refinery_update_tag_description": (
-                "Knowledge tagの説明をtaxonomyの現在revisionを使って登録・更新します。"
+                "タグを親から順に登録します。新しい最上位タグのみ明示承認後にapprove_new_rootを指定します。"
             ),
             "refinery_validate": (
                 "active vaultのtaxonomy、project metadata、experience、memory、handoffを"
@@ -349,6 +377,7 @@ def test_stdio_server_lists_expected_tools(
         update_tag = next(
             tool for tool in result.tools if tool.name == "refinery_update_tag_description"
         )
+        assert update_tag.inputSchema["properties"]["approve_new_root"]["default"] is False
         assert "expected_updated_at" not in update_tag.inputSchema.get("required", [])
         for name in ("refinery_archive_handoff", "refinery_delete_handoff"):
             tool = next(tool for tool in result.tools if tool.name == name)

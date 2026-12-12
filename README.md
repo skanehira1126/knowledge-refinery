@@ -59,7 +59,7 @@ Codex では `/hooks`（デスクトップでは `Settings → Hooks`）で、�
 - 特定の作業の状態をhandoffに保存し、新しいチャットで再評価して再開する
 - `refinery-issue` SkillやCLIで独立したissueを管理し、複数projectの紐付け、進捗・タグ・更新履歴を追跡する
 
-MCPでは、experience・memoryの検索と記録、issue・handoffの一覧で未定義の引数を拒否します。
+MCPでは、experience・memoryの検索と記録、タグ定義の更新、issue・handoffの一覧で未定義の引数を拒否します。
 記録時のタグには `tags`、handoff一覧の絞り込みには `project_id` を使います。[MCPの引数](docs/mcp.md)
 
 登録済みで有効なprojectでは、hookで渡す前提の管理を既定でエージェントに任せます。
@@ -68,6 +68,18 @@ MCPでは、experience・memoryの検索と記録、issue・handoffの一覧で�
 配信先は `refinery_list_contexts` で確認できます。該当イベントではCodex・Claude Codeが接続済みMCPの
 `refinery_deliver_context` を直接呼びます。固定のSessionStart hookはrepoの有効設定を確認し、CLIパッケージ同梱の指示を返します。
 [refinery-curate-context](docs/skills/refinery-curate-context.md)・[contextのMCP操作](docs/mcp.md#hook-context)
+
+## 住所からナレッジを辿る
+
+中央vaultの `knowledge-tags.yaml`（schema v2）は `domain`、`artifact`、`task`、`tech`、`issue` の5本のツリーから始まります。
+experienceとmemoryの `tags` には、登録済みの `domain/` 配下の住所を必ず1件と、任意の登録済み補助タグを指定します。
+例えば `["domain/ml/feature-selection", "tech/python"]` なら、主題と技術の両方から辿れます。
+
+- `refinery_browse_knowledge_tags` と `refinery_search_knowledge_tags` は、未使用の分類も含めて件数を返します。`parent_tag` で指定した住所自身の情報は `parent` に入ります。文書検索でキーワードなしで住所を指定すると、その配下の記録を一覧できます。検索結果の `address` が住所です。
+- `refinery_update_tag_description` で親から順に説明を登録します。既存のツリー配下は記録時に追加できます。新しい最上位タグだけは利用者の明示承認後に `approve_new_root: true` を指定します。
+- 旧文書は検索できます。住所未確定の件数は `unaddressed_count`、読めなかった件数は `skipped_count` で確認できます。既存vaultの書き込みを再開する前に[移行手順](docs/schema.md#tag-migration)を確認してください。
+
+[住所と件数の見方](docs/knowledge-model.md#knowledge-tag)・[CLI](docs/cli.md#knowledge-tags)・[MCP](docs/mcp.md#knowledge-tags)
 
 ## 課題を管理する
 

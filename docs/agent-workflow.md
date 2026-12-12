@@ -30,7 +30,7 @@ issueはvault単位であり、repo登録や有効化は不要です。ナレッ
 Pluginの各`SKILL.md`は、共通の実行・承認・完了条件を
 `skills/operating-rules.md`から読み、個別手順は各Skillで扱います。Experienceの記録と導入の詳細は、
 該当操作のときだけ参照ファイルを読みます。タグ選択の共通規則は
-`skills/knowledge-tags.md`に置き、タグを付けるときやtaxonomyを点検するときに読みます。
+`skills/knowledge-tags.md`に置き、タグを付けるときや、検索範囲・taxonomyを点検するときに読みます。
 固定hookはrepoの有効設定を見て、新規開始・圧縮時にCLIパッケージの運用指示を返します。
 project別の本文は入力時、ツールの実行前後、サブエージェント開始時にホストが接続済みMCPから取得します。
 運用指示をファイルでも配布したい場合は`--agents`で日英のmanaged blockを
@@ -92,6 +92,7 @@ active vault、project ID、enabled状態、失敗した検査だけを報告し
 - Experienceとproject memoryは、利用者が明示的に記録を依頼した場合、または
   固定hookや適用中のrepo指示で自動運用が許可されている場合に、根拠の条件を満たせば保存・確認まで進めます。
   検索・診断・提案のみという明示要件がある場合は、自動運用でも書き込みません。
+- experienceとmemoryの住所は、登録済みの `domain/` 配下から1件選びます。許可済みの記録に必要なタグは、既存の分類を確認してからツリー配下に追加できます。新しい最上位タグは名称・意味・vault全体への影響を提示し、利用者の明示承認を得て追加します。
 - 既存のproject・shared memoryは、エージェントが根拠に合わせて改訂・統合・アーカイブし、結果を読み戻します。
 - shared memoryの新規作成・昇格とknowledge文書の削除は、候補、根拠、
   影響を提示し、利用者が確認してから行います。

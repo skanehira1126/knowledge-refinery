@@ -27,8 +27,8 @@ repo-scoped access failure. The user must explicitly request vault administratio
    or `all_projects: true`; tag descriptions apply to the whole vault. For project hook text,
    pass the selected project's `vault_context` to the context tools with `project_path: null`.
 5. Continue the owning skill's evidence review, revision, readback, and diff checks with
-   this same context. Creating or promoting a shared memory and deleting knowledge require
-   approval of the specific change. `refinery_validate` remains vault-wide even when the
+   this same context. Creating or promoting a shared memory, adding a root tag and deleting
+   knowledge require approval of the specific change. `refinery_validate` remains vault-wide even when the
    context contains a project ID. Handoff writes have no vault-context route.
 
 The context is a target-identity check, not proof of user approval. Filesystem permissions and the

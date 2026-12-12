@@ -24,6 +24,10 @@ Expand beyond the project only when the local result is insufficient: choose IDs
 `refinery_list_projects` and pass `project_ids`; use `all_projects: true` only when no bounded
 project set is defensible. Never combine `project_ids` with `all_projects: true`.
 
+To check an entire subject or interpret an empty keyword result, follow
+[the tag tree](../knowledge-tags.md#find-a-path) and inspect the scope and coverage.
+Return the matching source IDs and any gaps without changing the master.
+
 Ordinary memory search returns active principles. When investigating past decisions, use
 `include_archived: true` or read the old ID with `refinery_get_memory`; its header gives the
 archive reason and any successor.

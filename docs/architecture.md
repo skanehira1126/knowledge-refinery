@@ -77,6 +77,7 @@ flowchart TB
 - 中央vaultの書き込みにはatomic replaceとパス単位のロックを使います。`filelock` が
   保持プロセスの終了を確認して放棄されたロックを回収します。project metadata、experience、
   memory、tag taxonomyの更新は`expected_updated_at`による楽観的排他で競合上書きを拒否します。
+- `tag_taxonomy.py` が全project共通の5軸から始まるマスターを管理します。住所は `tags` 内の `domain/` 配下1件から求め、件数は `tag_ops.py` で集計します。文書には住所を重複保存しません。
 - 検索は不正文書を隔離し、exact getは対象IDの正規pathを直接検証します。不正文書の一覧は `refinery_validate` が返します。
 - `handoff_ops.py`は引き継ぎのsnapshotとライフタイムを管理します。通常検索に含めず、
   CLI／MCPの専用操作で取得します。詳細は[引き継ぎガイド](handoffs.md)にあります。

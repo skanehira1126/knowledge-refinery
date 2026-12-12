@@ -6,8 +6,8 @@ metadata、repoとactive vaultの`vault_id`一致を検証します。
 
 experienceとmemoryの検索語は `terms: ["語"]` で指定します。memoryのscopeは
 `scopes: ["project", "shared"]` で選べます。条件を省略すると対象範囲の一覧を返します。
-experience・memoryの検索と記録、issue・handoffの一覧では、未定義の引数はエラーになります。
-記録時のタグは `tags: ["task/review"]`、handoff一覧の対象は `project_id` で指定します。
+experience・memoryの検索と記録、タグ定義の更新、issue・handoffの一覧では、未定義の引数はエラーになります。
+記録時のタグは `tags: ["domain/ml", "task/review"]`、handoff一覧の対象は `project_id` で指定します。
 
 | Tool | 用途 | repo gate |
 |---|---|---|
@@ -22,7 +22,7 @@ experience・memoryの検索と記録、issue・handoffの一覧では、未定�
 | `refinery_get_context` | 配信先1件の本文とrevisionを取得 | repo / vault context |
 | `refinery_deliver_context` | ホストのhookイベントに対応する本文を配信 | `cwd`, `target` |
 | `refinery_update_context` | 配信本文を作成・更新・解除 | repo / vault context |
-| `refinery_browse_knowledge_tags` | 指定した親tagの直下を説明・利用件数付きで取得 | repo / vault context |
+| `refinery_browse_knowledge_tags` | 指定した親tagと直下の子を説明・利用件数付きで取得 | repo / vault context |
 | `refinery_search_knowledge_tags` | tag pathと説明を語句検索 | repo / vault context |
 | `refinery_update_tag_description` | tag説明のrevision付き登録・更新 | repo / vault context |
 | `refinery_search_experiences` | experienceの構造化/全文検索 | repo / vault context |
@@ -49,7 +49,7 @@ vaultの棚卸し・横断参照・修復では、vaultをprojectとして登録
 ```json
 {
   "ready": true,
-  "version": "0.10.2",
+  "version": "0.11.0",
   "vault_context": {
     "vault_path": "/absolute/path/to/vault",
     "vault_id": "0123456789abcdef0123456789abcdef",
@@ -122,7 +122,7 @@ vault全体へ広げます。`project_ids`と`all_projects: true`は併用でき
 memory検索ではどのproject scopeでもshared memoryを対象にします。既定は`active`だけです。`include_archived: true`で`archived`も含めます。検索結果の`status`で区別できます。
 
 検索結果は共通して`project_id`、`id`、`title`、`kind`、`summary`、`status`、`scope`、
-`confidence`、`tags`、`recorded_at`、`updated_at`、`path`を返し、対象外fieldはnullです。
+`confidence`、`tags`、`address`、`recorded_at`、`updated_at`、`path`を返し、対象外fieldはnullです。
 Experienceの`summary`にはpurposeが入り、memoryだけが`scope`を持ちます。Memoryのexact getでは
 pathを解析せず、`scope: project`なら結果の`project_id`を渡し、`scope: shared`なら
 `project_id`を省略します。Shared memoryの更新では`shared: true`を維持します。
@@ -132,13 +132,20 @@ pathを解析せず、`scope: project`なら結果の`project_id`を渡し、`sc
 `file`、`git`、`mlflow`、`url`、`external`だけを受け付けます。未対応値やtypoは0件ではなく
 入力エラーを返します。
 
+### 住所と補助タグ {#knowledge-tags}
+
+記録・改訂・アーカイブでは、登録済みの `domain/` 配下の住所が必ず1件必要です。ほかのツリーの登録済みタグは任意で複数使えます。更新時に `tags` を省略すると保持し、明示すれば全件置換します。`tags: []` は拒否されます。
+検索結果の `address` はその文書の住所です。旧記録の住所が未確定の場合やマスターを検証できない場合はnullです。
+
 Experienceとmemoryのtagは`/`区切りの最大3階層です。`tags: [domain/ml]`は
 `domain/ml`と`domain/ml/feature-selection`の両方に一致します。複数tagはAND条件です。
 
 tagは`refinery_search_knowledge_tags`の語句検索、または`refinery_browse_knowledge_tags`の階層参照で
 意味を確認し、適切な既存tagを再利用します。確認済みのtagは、関連taxonomyが変わらなければ
 再検索する必要はありません。階層を探索するときは`parent_tag`を省略してrootから始めるか、
-既知の親tagを指定し、`has_children`を見ながら必要な枝を辿ります。各tagには説明、直指定の
+既知の親tagを指定し、`has_children`を見ながら必要な枝を辿ります。browseの `parent` は指定したtag自身、
+`tags` は直下の子です。親の指定を省略した場合と、指定先がマスターにも集計範囲にもない場合は
+`parent` がnullです。各tagには説明、直指定の
 `direct_count`、子孫を含む`document_count`、文書種別ごとの件数が含まれます。既定では現在
 projectとshared memoryを集計し、`all_projects: true`で全projectへ広げます。memoryの件数には現役の原則を数えます。
 
@@ -146,16 +153,25 @@ projectとshared memoryを集計し、`all_projects: true`で全projectへ広げ
 AND検索です。taxonomyに定義済みの未使用tagと、文書で使用済みだが説明が未定義のtagを
 どちらも返します。後者は`description: null`、`defined: false`です。
 
+browseとsearchは集計範囲全体の住所未確定件数 `unaddressed_count` と、読み取りに失敗した件数 `skipped_count` も返します。
+`taxonomy_schema_version` はマスターの版です。`refinery_info.tag_taxonomy_schema_version` はサーバーが書き込む現行版です。
+[件数の読み方](knowledge-model.md#knowledge-tag)・[v1からの移行](schema.md#tag-migration)
+
 説明を保存するときはbrowseまたはsearchの`taxonomy_updated_at`を
 `refinery_update_tag_description.expected_updated_at`へ渡します。taxonomyファイルがまだない
 場合だけ省略できます。説明の更新はtagのrenameや文書側tagの変更を行いません。
+
+新しいパスは親を先に登録します。既存ツリー配下の追加は、対象の記録が許可されていれば個別の承認は不要です。
+新しい最上位タグは利用者の明示承認後に限り `approve_new_root: true` を渡します。既定値はfalseです。
+`refinery_update_tag_description` は `tag`、`description`、最新の `taxonomy_updated_at` と `taxonomy_schema_version` を返します。
+
+### 文書の取得と更新
 
 shared memoryの根拠を読むときは `refinery_get_experience(project_path, "project-id/experience-id")` を使います。experienceまたはmemoryを更新するときは、直前の取得結果にある `updated_at` をそれぞれ `refinery_record_experience.expected_updated_at`、`refinery_record_memory.expected_updated_at` へ渡します。不一致は競合として拒否されます。record toolの戻り値にも次回更新用の `updated_at` が含まれます。
 
 `refinery_archive_memory(project_path, memory_id, reason, expected_updated_at)`は更新したheaderを返します。後継がある場合は`superseded_by`、旧memoryがsharedなら`shared: true`を指定します。後継を先に保存・確認してから旧側をアーカイブします。`refinery_get_memory`で旧IDを読むと、当時の本文と`archive_reason`、任意の`superseded_by`を確認できます。内容のrevision付き更新でもアーカイブ状態を保ちます。[後継参照の形式](schema.md#memory-archive)
 
-record toolの更新では、optional fieldの省略は現在値を保持します。空listを明示したfieldだけを
-clearし、confidenceは`clear_confidence: true`でclearします。createとupdateのどちらでも、
+record toolの更新では、optional fieldの省略は現在値を保持します。evidenceや関係のlistは空listで消去し、confidenceは`clear_confidence: true`でclearします。createとupdateのどちらでも、
 secret、credential、access token、PII（個人情報）、顧客data、未redactの機密logを渡してはいけません。
 
 Experience作成前に、内容を表す安定したlowercase slugを`experience_id`へ指定します。createの

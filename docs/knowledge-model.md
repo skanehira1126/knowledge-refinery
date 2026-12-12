@@ -76,7 +76,7 @@ Memoryのstatusは通常検索に含める`active`、過去の判断として保
 confidenceの省略は「未評価」を表します。否定結果でも、条件下で再現可能なら
 `status: completed`かつ`confidence: high`になり得ます。
 
-## Knowledge tagの階層
+## Knowledge tagの階層 {#knowledge-tag}
 
 ExperienceとMemoryの`tags`は、`/`区切りの最大3階層で管理します。
 各segmentはlowercaseの英数字とhyphenを使います。
@@ -91,9 +91,10 @@ ExperienceとMemoryの`tags`は、`/`区切りの最大3階層で管理します
 | 2 | 主題 | `ml`, `cli`, `debug`, `python`, `performance` |
 | 3 | 詳細 | `feature-selection`, `search`, `timeout` |
 
-root facetは上の`domain`、`artifact`、`task`、`tech`、`issue`の5つに固定します。対象領域は
-`domain`、成果物は`artifact`、作業種類は`task`、技術は`tech`、症状・品質問題は`issue`を
-選びます。新しい概念は適切なroot配下へ追加し、独自rootを作りません。
+初期の5軸のうち、主題を表す `domain` の配下を**住所**にします。各文書の住所はちょうど1件です。
+ほかのツリーには成果物、作業、技術、症状などから探すための任意の補助タグを複数付けられます。
+新しい最上位タグの追加には利用者の明示承認が必要です。既存ツリーの配下では、
+適切な既存タグがなければ親から順に説明を登録してから文書に使います。
 
 ```yaml
 tags:
@@ -109,20 +110,37 @@ Project自体の発見に使う`project.yaml.tags`は別のfieldであり、こ�
 
 生成AIは語句検索または階層参照で既存tagの意味を確認し、適切なものを再利用します。同じtaskで
 意味を確認済みのtagは、関連taxonomyが変わらなければ再検索しません。階層を探索する場合、
-`refinery_browse_knowledge_tags`は指定した`parent_tag`の直属の子だけを返すため、rootまたは既知の
-親tagから必要な枝だけを取得できます。
+`refinery_browse_knowledge_tags`は指定した `parent_tag` 自身を `parent` に、直属の子だけを `tags` に返します。
+子がない場合も、`parent` で登録の有無と利用件数を確認できます。
 
 ```text
 parent_tagなし → domain → domain/ml → domain/ml/feature-selection
 ```
 
 各結果にはtaxonomyに保存された説明、子tagの有無、直指定件数、子孫を含む文書件数、
-experience・project memory・shared memory別件数が含まれます。文書で使われているtagは説明が
-未登録でも階層へ現れ、`description: null`として説明不足を識別できます。
+experience・project memory・shared memory別件数が含まれます。旧文書で使われている未登録のタグや暗黙の親も
+`defined: false`、`description: null` で表示します。保存には[マスターへの登録](schema.md#knowledge-tag-taxonomy)が必要です。
 
 概念名から探す場合は`refinery_search_knowledge_tags`を使います。tag pathと説明を検索対象にし、
 複数termはAND条件です。説明は中央vaultの`knowledge-tags.yaml`へ明示的に保存し、利用件数は
 experienceとactiveなmemoryから動的に計算します。
+
+### 検索で0件だったとき
+
+例えば「特徴量選択」で見つからなければ、`domain/ml` の子を辿り、
+`tags: [domain/ml/feature-selection]` だけでmemoryとexperienceを一覧します。
+同じ範囲のタグ集計を次のように読みます。
+
+| 観測した値 | 分かること |
+|---|---|
+| `defined: true` かつ `document_count: 0` | この範囲で、その分類または配下のタグを付けた記録は0件 |
+| `direct_count: 0` かつ `document_count > 0` | 子孫に記録がある |
+| `defined: false` または親の直下に対象がない | マスターにその分類が未登録。別の表記や分類も確認する |
+| `unaddressed_count > 0` | 集計範囲に住所を確定できない記録がある |
+| `skipped_count > 0` | 読み込みや文書検証で除外されたファイルがある。詳細は `refinery_validate` で確認する |
+
+後ろの2件は枝ごとの件数ではなく、対象範囲全体の件数です。既定は現在projectとshared memoryで、
+アーカイブ済みのmemoryは集計から外れます。とくに補助タグは任意なので、0件だけでは関連知識の不在を断定できません。
 
 ## タイトル・サマリー・タグの検索
 
@@ -206,7 +224,7 @@ arguments:
 `project_ids`はselected-project検索、`all_projects: true`はvault全体検索です。両者は併用できず、
 併用時はエラーになります。Memory検索にはどのproject scopeでもshared memoryが含まれます。
 検索結果はexact getと次の絞り込みに必要な`project_id`、`kind`、`scope`、`status`、`summary`、
-`confidence`、`tags`、`recorded_at`、`updated_at`を返し、文書種別に該当しないfieldはnullです。
+`confidence`、`tags`、`address`、`recorded_at`、`updated_at`を返し、文書種別に該当しないfieldはnullです。
 Memoryをexact getするときは、project scopeだけ`project_id`を渡し、shared scopeでは省略します。
 
 Project metadataの`name`、`summary`、`tags`、`technologies`は、

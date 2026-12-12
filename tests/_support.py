@@ -62,3 +62,16 @@ def make_session_meta(session_id: str = "session-123", **overrides: object) -> d
     }
     meta.update(overrides)
     return meta
+
+
+def register_tags(vault: Path, *tags: str) -> None:
+    """Set up registered paths in parent-first order via the production write boundary."""
+    from knowledge_refinery.tag_ops import update_tag_description
+    from knowledge_refinery.tag_taxonomy import read_tag_taxonomy
+
+    current = read_tag_taxonomy(vault)
+    for tag in tags:
+        if tag not in current.descriptions:
+            current = update_tag_description(
+                vault, tag=tag, description=f"Test: {tag}", expected_updated_at=current.updated_at
+            )

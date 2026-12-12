@@ -22,6 +22,7 @@ knowledge-refinery project setup \
 
 自動検索は、過去の知識が今回の判断に役立つときに行います。以下の検索項目もこの条件で使い、
 typo・書式変更などの機械的な作業には適用しません。同じ問いと根拠の結果は再利用します。
+experienceとmemoryの住所は登録済みの `domain/` 配下から1件選びます。記録に必要なタグは既存のツリー配下で追加でき、新しい最上位タグには利用者の明示承認が必要です。
 記録形式、status・confidence、更新引数の詳細はPlugin Skillに任せ、利用repoへ複製しません。
 過去の原則を採用・見送りした経験も記録の対象です。新しい根拠で既存原則の適用範囲が変われば、`refinery-memory`で同じIDを改訂します。前提が失われた原則は理由を残してアーカイブします。
 handoffの作成・再開・整理は`$refinery-handoff`（Claude Code では `/knowledge-refinery:refinery-handoff`）の明示呼び出し専用であり、以下の自動運用例には含めません。

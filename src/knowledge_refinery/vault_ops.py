@@ -234,16 +234,9 @@ def setup_project(
         raise ValueError("Project repository and refinery vault must use separate directory trees")
     vault = validate_vault_root(vault)
     vault_id = _ensure_vault_id(vault)
-    resolved_id = project_id or _project_id_from_directory(target.name)
-    _validate_project_id(resolved_id)
-
     config_path = target / PROJECT_CONFIG
-    _validate_setup_config(
-        target,
-        config_path,
-        project_id=resolved_id,
-        vault_id=vault_id,
-        allow_disabled=_allow_disabled,
+    resolved_id = _setup_project_id(
+        target, project_id=project_id, vault_id=vault_id, allow_disabled=_allow_disabled
     )
 
     now = datetime.now(UTC).isoformat()
@@ -260,6 +253,9 @@ def setup_project(
     validate_project_metadata(metadata.as_dict(), expected_project_id=resolved_id)
 
     project_store = vault / "projects" / resolved_id
+    link_path = target / PROJECT_LINK if create_link else None
+    if link_path is not None:
+        _validate_optional_link(link_path, project_store)
     if project_store.exists() and not config_path.is_file():
         raise ValueError(
             f"project_id is already registered in this vault: {resolved_id}. "
@@ -282,6 +278,11 @@ def setup_project(
         _write_if_needed(metadata_path, _render_project_metadata(metadata), force=False)
     read_project_metadata(vault, resolved_id)
 
+    local_config_path = _write_local_binding(target, vault_id)
+    if link_path is not None:
+        _ensure_gitignore(target / ".gitignore", f"/{PROJECT_LINK}")
+        if not link_path.is_symlink():
+            link_path.symlink_to(project_store, target_is_directory=True)
     atomic_write_text(
         config_path,
         yaml.safe_dump(
@@ -294,19 +295,6 @@ def setup_project(
             allow_unicode=True,
         ),
     )
-    local_config_path = target / PROJECT_LOCAL_CONFIG
-    atomic_write_text(
-        local_config_path,
-        yaml.safe_dump(
-            {"schema_version": 1, "vault_id": vault_id},
-            sort_keys=False,
-            allow_unicode=True,
-        ),
-    )
-    _ensure_gitignore(target / ".gitignore", f"/{PROJECT_LOCAL_CONFIG}")
-    link_path = _ensure_optional_link(target, project_store) if create_link else None
-    if link_path is not None:
-        _ensure_gitignore(target / ".gitignore", f"/{PROJECT_LINK}")
     return ProjectSetupResult(
         resolved_id,
         project_store,
@@ -317,18 +305,29 @@ def setup_project(
     )
 
 
-def _validate_setup_config(
+def _write_local_binding(target: Path, vault_id: str) -> Path:
+    path = target / PROJECT_LOCAL_CONFIG
+    _ensure_gitignore(target / ".gitignore", f"/{PROJECT_LOCAL_CONFIG}")
+    atomic_write_text(
+        path,
+        yaml.safe_dump({"schema_version": 1, "vault_id": vault_id}, sort_keys=False),
+    )
+    return path
+
+
+def _setup_project_id(
     target: Path,
-    config_path: Path,
     *,
-    project_id: str,
+    project_id: str | None,
     vault_id: str,
     allow_disabled: bool,
-) -> None:
-    if not config_path.is_file():
-        return
+) -> str:
+    if not (target / PROJECT_CONFIG).is_file():
+        resolved_id = project_id or _project_id_from_directory(target.name)
+        _validate_project_id(resolved_id)
+        return resolved_id
     existing = read_project_config(target)
-    if existing.project_id != project_id:
+    if project_id is not None and existing.project_id != project_id:
         raise ValueError(
             f"Project is already configured as {existing.project_id}; "
             "refusing to replace it with a different project_id"
@@ -344,6 +343,7 @@ def _validate_setup_config(
             "Re-enable only after an explicit user request with "
             "`knowledge-refinery project enable --target <path>`."
         )
+    return existing.project_id
 
 
 def _validate_setup_metadata(
@@ -437,10 +437,20 @@ def resolve_project_id(project: Path, vault: Path | None = None) -> str:
     return config.project_id
 
 
+def resolve_registered_project_id(project: Path, vault: Path) -> str:
+    """Verify the repository binding and its central metadata before knowledge access."""
+    project_id = resolve_project_id(project, vault)
+    read_project_metadata(vault, project_id)
+    return project_id
+
+
 def set_project_enabled(project: Path, *, enabled: bool) -> ProjectConfig:
     """Persist the repository project's enabled state."""
     project_root = project.expanduser().resolve()
     config = read_project_config(project_root)
+    if config.vault_id is not None and not (project_root / PROJECT_LOCAL_CONFIG).is_file():
+        # Preserve a legacy inline binding before rewriting the versioned configuration.
+        _write_local_binding(project_root, config.vault_id)
     atomic_write_text(
         project_root / PROJECT_CONFIG,
         yaml.safe_dump(
@@ -837,16 +847,12 @@ def _project_id_from_directory(name: str) -> str:
     return candidate
 
 
-def _ensure_optional_link(target: Path, project_store: Path) -> Path:
-    link_path = target / PROJECT_LINK
+def _validate_optional_link(link_path: Path, project_store: Path) -> None:
     if link_path.is_symlink():
         if link_path.resolve() != project_store.resolve():
             raise ValueError(f"{link_path} already links to {link_path.resolve()}")
-        return link_path
-    if link_path.exists():
+    elif link_path.exists():
         raise ValueError(f"{link_path} already exists and is not a symlink")
-    link_path.symlink_to(project_store, target_is_directory=True)
-    return link_path
 
 
 def _ensure_gitignore(path: Path, entry: str) -> bool:

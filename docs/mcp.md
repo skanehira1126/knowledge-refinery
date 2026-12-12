@@ -5,8 +5,9 @@ Pluginはローカルstdio MCPを起動します。repo-scoped toolsには`.refi
 metadata、repoとactive vaultの`vault_id`一致を検証します。
 
 experienceとmemoryの検索語は `terms: ["語"]` で指定します。memoryのscopeは
-`scopes: ["project", "shared"]` で選べます。未定義の検索引数はエラーになります。
-条件を省略すると対象範囲の一覧を返します。
+`scopes: ["project", "shared"]` で選べます。条件を省略すると対象範囲の一覧を返します。
+experience・memoryの検索と記録、issue・handoffの一覧では、未定義の引数はエラーになります。
+記録時のタグは `tags: ["task/review"]`、handoff一覧の対象は `project_id` で指定します。
 
 | Tool | 用途 | repo gate |
 |---|---|---|
@@ -48,7 +49,7 @@ vaultの棚卸し・横断参照・修復では、vaultをprojectとして登録
 ```json
 {
   "ready": true,
-  "version": "0.10.1",
+  "version": "0.10.2",
   "vault_context": {
     "vault_path": "/absolute/path/to/vault",
     "vault_id": "0123456789abcdef0123456789abcdef",

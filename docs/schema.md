@@ -5,7 +5,7 @@
 ```yaml
 schema_version: 2
 managed_by: knowledge-refinery
-cli_version: 0.10.1
+cli_version: 0.10.2
 vault_id: 0123456789abcdef0123456789abcdef
 ```
 
@@ -43,8 +43,8 @@ name: My Project
 summary: 顧客向けAPIを提供する
 tags: [backend, customer-facing]
 technologies: [Python, FastAPI]
-created_at: 2026-07-17T00:00:00+00:00
-updated_at: 2026-07-17T00:10:00+00:00
+created_at: '2026-07-17T00:00:00+00:00'
+updated_at: '2026-07-17T00:10:00+00:00'
 ```
 
 `project_id` はdirectory名と一致し、`name` は空にできません。`tags` は重複のない
@@ -61,8 +61,8 @@ project_id: my-project
 title: Boruta検証
 purpose: 特徴量を選択する
 status: completed
-recorded_at: 2026-07-14T00:00:00+00:00
-updated_at: 2026-07-14T00:10:00+00:00
+recorded_at: '2026-07-14T00:00:00+00:00'
+updated_at: '2026-07-14T00:10:00+00:00'
 tags: [domain/ml]
 evidence:
   - type: file
@@ -105,7 +105,7 @@ status: active
 title: 特徴量選択の原則
 summary: 相関グループも確認する
 source_experiences: [boruta-trial]
-updated_at: 2026-07-14T00:20:00+00:00
+updated_at: '2026-07-14T00:20:00+00:00'
 tags: [domain/ml]
 confidence: medium
 ```
@@ -123,7 +123,7 @@ summary: 個別特徴量だけでなく相関グループを比較する
 source_experiences:
   - project-a/boruta-trial
   - project-b/permutation-trial
-updated_at: 2026-07-14T00:30:00+00:00
+updated_at: '2026-07-14T00:30:00+00:00'
 tags: [domain/ml]
 confidence: high
 ```
@@ -187,7 +187,7 @@ Experienceとmemoryから動的に集計するため、このファイルには�
 
 ```yaml
 schema_version: 1
-updated_at: 2026-07-18T00:00:00+00:00
+updated_at: '2026-07-18T00:00:00+00:00'
 tags:
   domain:
     description: 対象となる業務・知識領域

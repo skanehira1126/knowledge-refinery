@@ -30,6 +30,7 @@ classifiers = [
 license-files = ["LICENSE"]
 dependencies = [
     "backports.zstd>=1.0,<2; python_version < '3.14'",
+    "filelock>=3.32,<5",
     "mcp>=1.0,<2",
     "PyYAML>=6.0.2,<7",
     "typing-extensions>=4.12,<5",

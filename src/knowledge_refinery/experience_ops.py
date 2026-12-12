@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC
 from datetime import datetime
+import hashlib
 from pathlib import Path
 from pathlib import PurePosixPath
 from pathlib import PureWindowsPath
@@ -17,7 +19,6 @@ from knowledge_refinery.front_matter import render_front_matter
 from knowledge_refinery.front_matter import split_front_matter
 from knowledge_refinery.storage_ops import atomic_write_text
 from knowledge_refinery.storage_ops import interprocess_lock
-from knowledge_refinery.vault_ops import ProjectContext
 from knowledge_refinery.vault_ops import context_from_vault
 from knowledge_refinery.vault_ops import resolve_project_context
 from knowledge_refinery.vault_ops import validate_vault_root
@@ -69,11 +70,11 @@ class SearchFilters:
 
 def _slug(value: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-")
-    return slug or "experience"
+    return slug or hashlib.sha256(value.encode("utf-8")).hexdigest()[:16]
 
 
 def _new_id(title: str) -> str:
-    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    stamp = datetime.now(UTC).strftime("%Y%m%dt%H%M%Sz")
     return f"{stamp}-{_slug(title)[:40]}-{secrets.token_hex(8)}"
 
 
@@ -127,7 +128,7 @@ def _preserved_evidence(
 
 def _validate_experience_options(
     *,
-    status: str,
+    status: str | None,
     document_id: str,
     filename: str | None,
     related_experiences: list[str] | None,
@@ -135,7 +136,7 @@ def _validate_experience_options(
     confidence: str | None,
     clear_confidence: bool,
 ) -> None:
-    if status not in EXPERIENCE_STATUS_CHOICES:
+    if status is not None and status not in EXPERIENCE_STATUS_CHOICES:
         raise ValueError(f"Unsupported experience status: {status}")
     if not SLUG_RE.fullmatch(document_id):
         raise ValueError("experience_id must be a lowercase slug")
@@ -198,8 +199,9 @@ def upsert_experience(
 ) -> Path:
     """Create or update an experience resolved from a repository project."""
     context = resolve_project_context(project)
-    return _upsert_experience(
-        context,
+    return upsert_experience_at(
+        context.vault_root,
+        context.project_id,
         title=title,
         purpose=purpose,
         status=status,
@@ -222,11 +224,11 @@ def upsert_experience_at(
     *,
     title: str,
     purpose: str,
-    status: str,
+    status: str | None,
     experience_id: str | None,
     filename: str | None,
     tags: list[str] | None,
-    evidence: list[dict[str, str]] | None,
+    evidence: Sequence[str | dict[str, str]] | None,
     related_experiences: list[str] | None,
     supersedes: list[str] | None,
     confidence: str | None,
@@ -235,9 +237,9 @@ def upsert_experience_at(
     clear_confidence: bool = False,
 ) -> Path:
     """Create or update an experience at an explicit vault and project ID."""
-    context = context_from_vault(vault, project_id)
-    return _upsert_experience(
-        context,
+    path, _ = record_experience_at(
+        vault,
+        project_id,
         title=title,
         purpose=purpose,
         status=status,
@@ -252,14 +254,33 @@ def upsert_experience_at(
         expected_updated_at=expected_updated_at,
         clear_confidence=clear_confidence,
     )
+    return path
 
 
-def _upsert_experience(
-    context: ProjectContext,
+def _read_for_upsert(
+    path: Path, *, kind: str, project_id: str | None, expected_updated_at: str | None
+) -> tuple[dict[str, object] | None, str | None]:
+    """Check the revision and load values to preserve under the caller's write lock."""
+    label = "experience" if kind == "experiences" else "memory"
+    if not path.exists():
+        if expected_updated_at is not None:
+            raise ValueError(f"{label} does not exist; omit expected_updated_at to create it")
+        return None, None
+    header, body = read_knowledge_document(path, kind=kind, project_id=project_id)
+    if expected_updated_at is None:
+        raise ValueError(f"{label} already exists; read it and pass expected_updated_at to update")
+    if expected_updated_at != header["updated_at"]:
+        raise ValueError(f"{label} update conflict: expected_updated_at is stale")
+    return header, body
+
+
+def record_experience_at(
+    vault: Path,
+    project_id: str,
     *,
     title: str,
     purpose: str,
-    status: str,
+    status: str | None,
     experience_id: str | None,
     filename: str | None,
     tags: list[str] | None,
@@ -270,9 +291,10 @@ def _upsert_experience(
     body: str | None,
     expected_updated_at: str | None,
     clear_confidence: bool,
-) -> Path:
+) -> tuple[Path, dict[str, object]]:
+    """Return the path and committed header together, even if another writer follows."""
+    context = context_from_vault(vault, project_id)
     document_id = experience_id or _new_id(title)
-    expected_filename = f"{document_id}.md"
     _validate_experience_options(
         status=status,
         document_id=document_id,
@@ -282,27 +304,19 @@ def _upsert_experience(
         confidence=confidence,
         clear_confidence=clear_confidence,
     )
-    path = _document_path(context, "experiences", expected_filename)
+    path = _find_document_path(context.project_store / "experiences", document_id, allow_new=True)
     with interprocess_lock(path):
-        created_at = datetime.now(UTC).isoformat()
-        current: dict[str, object] | None = None
-        if path.exists():
-            current, current_body = split_front_matter(
-                path.read_text(encoding="utf-8"), source_path=path
-            )
-            validate_document_header(current, kind="experiences")
-            current_updated_at = str(current.get("updated_at", ""))
-            if expected_updated_at is None:
-                raise ValueError(
-                    "experience already exists; read it and pass expected_updated_at to update"
-                )
-            if expected_updated_at != current_updated_at:
-                raise ValueError("experience update conflict: expected_updated_at is stale")
-            created_at = str(current.get("recorded_at", created_at))
-            if body is None:
-                body = current_body
-        elif expected_updated_at is not None:
-            raise ValueError("experience does not exist; omit expected_updated_at to create it")
+        current, current_body = _read_for_upsert(
+            path,
+            kind="experiences",
+            project_id=project_id,
+            expected_updated_at=expected_updated_at,
+        )
+        now = datetime.now(UTC).isoformat()
+        if status is None:
+            status = str(current["status"]) if current else "completed"
+        if body is None:
+            body = current_body
         effective_tags = _preserved_string_list(current, "tags", tags)
         structured_evidence = _preserved_evidence(current, evidence)
         effective_related = _preserved_string_list(
@@ -317,18 +331,17 @@ def _upsert_experience(
             "title": title,
             "purpose": purpose,
             "status": status,
-            "recorded_at": created_at,
-            "updated_at": datetime.now(UTC).isoformat(),
+            "recorded_at": current["recorded_at"] if current else now,
+            "updated_at": now,
             "tags": effective_tags,
             "evidence": structured_evidence,
             "related_experiences": effective_related,
             "supersedes": effective_supersedes,
             "confidence": effective_confidence,
         }
-        validate_document_header(header, kind="experiences")
         validate_experience_references(context.vault_root, header)
         atomic_write_text(path, _render(header, body or _default_experience_body()))
-    return path
+    return path, header
 
 
 def upsert_memory(
@@ -348,7 +361,7 @@ def upsert_memory(
 ) -> Path:
     """Create or update project or shared memory for a repository project."""
     context = resolve_project_context(project)
-    return _upsert_memory(
+    return upsert_memory_at(
         context.vault_root,
         context.project_id,
         title=title,
@@ -382,10 +395,7 @@ def upsert_memory_at(
     clear_confidence: bool = False,
 ) -> Path:
     """Create or update memory at an explicit vault and project ID."""
-    vault = validate_vault_root(vault)
-    if project_id is not None:
-        context_from_vault(vault, project_id)
-    return _upsert_memory(
+    path, _ = record_memory_at(
         vault,
         project_id,
         title=title,
@@ -400,6 +410,7 @@ def upsert_memory_at(
         expected_updated_at=expected_updated_at,
         clear_confidence=clear_confidence,
     )
+    return path
 
 
 def _memory_root(vault: Path, project_id: str | None, *, shared: bool) -> Path:
@@ -410,7 +421,7 @@ def _memory_root(vault: Path, project_id: str | None, *, shared: bool) -> Path:
     return context_from_vault(vault, project_id).project_store / "memory"
 
 
-def _upsert_memory(
+def record_memory_at(
     vault: Path,
     project_id: str | None,
     *,
@@ -425,7 +436,11 @@ def _upsert_memory(
     body: str | None,
     expected_updated_at: str | None,
     clear_confidence: bool,
-) -> Path:
+) -> tuple[Path, dict[str, object]]:
+    """Return the path and committed header of a project or shared memory."""
+    vault = validate_vault_root(vault)
+    if project_id is not None and shared:
+        context_from_vault(vault, project_id)
     document_id = memory_id or _slug(title)
     _validate_slugs([document_id], field="memory_id")
     expected_filename = f"{document_id}.md"
@@ -439,20 +454,11 @@ def _upsert_memory(
     scope = "shared" if shared else "project"
     owner = None if shared else project_id
     with interprocess_lock(path):
-        current: dict[str, object] | None = None
-        if path.exists():
-            current, current_body = _read_memory_file(path, document_id, scope, owner)
-            current_updated_at = str(current.get("updated_at", ""))
-            if expected_updated_at is None:
-                raise ValueError(
-                    "memory already exists; read it and pass expected_updated_at to update"
-                )
-            if expected_updated_at != current_updated_at:
-                raise ValueError("memory update conflict: expected_updated_at is stale")
-            if body is None:
-                body = current_body
-        elif expected_updated_at is not None:
-            raise ValueError("memory does not exist; omit expected_updated_at to create it")
+        current, current_body = _read_for_upsert(
+            path, kind="memory", project_id=owner, expected_updated_at=expected_updated_at
+        )
+        if body is None:
+            body = current_body
         effective_sources = _preserved_string_list(
             current, "source_experiences", source_experiences
         )
@@ -481,7 +487,7 @@ def _upsert_memory(
             )
         validate_memory_source_references(vault, header)
         atomic_write_text(path, _render(header, body or summary))
-    return path
+    return path, header
 
 
 def archive_memory_at(
@@ -501,8 +507,8 @@ def archive_memory_at(
     path = _find_document_path(root, memory_id)
     # Serialize successor checks across scopes so concurrent retirements cannot form a cycle.
     with interprocess_lock(vault / "memory-archive"), interprocess_lock(path):
-        header, body = _read_memory_file(
-            path, memory_id, "shared" if shared else "project", None if shared else project_id
+        header, body = read_knowledge_document(
+            path, kind="memory", project_id=None if shared else project_id
         )
         if header["updated_at"] != expected_updated_at:
             raise ValueError("memory archive conflict: expected_updated_at is stale")
@@ -605,58 +611,51 @@ def _search_documents(
     for selected_project_id in project_ids:
         context_from_vault(vault, selected_project_id)
     selected = project_ids or ([current_project_id] if current_project_id else [])
-    roots = _search_roots(vault, kind, selected, all_projects=all_projects)
-
+    paths = iter_knowledge_paths(
+        vault, project_ids=None if all_projects else selected, kinds=(kind,)
+    )
     entries: list[SearchEntry] = []
     lowered_terms = [term.casefold() for term in terms]
-    for project_id, root in roots:
-        if not root.is_dir():
+    for _, project_id, path in paths:
+        try:
+            text = path.read_text(encoding="utf-8")
+            header, _ = parse_knowledge_document(text, path, kind=kind, project_id=project_id)
+        except (OSError, ValueError, RefineryCliError):
+            # Keep healthy knowledge searchable. refinery_validate reports the
+            # malformed document with its path and exact reason.
             continue
-        for path in sorted(root.rglob("*.md")):
-            if path.name == "AGENTS.md":
-                continue
-            try:
-                text = path.read_text(encoding="utf-8")
-                header, _ = split_front_matter(text, source_path=path)
-                validate_document_header(header, kind=kind)
-            except (OSError, ValueError, RefineryCliError):
-                # Keep healthy knowledge searchable. refinery_validate reports the
-                # malformed document with its path and exact reason.
-                continue
-            haystack = text.casefold()
-            if any(term not in haystack for term in lowered_terms):
-                continue
-            if not _matches_filters(
-                header,
-                tags=tags,
-                statuses=statuses,
-                filters=active_filters,
-                kind=kind,
-            ):
-                continue
-            id_key = "experience_id" if kind == "experiences" else "memory_id"
-            header_tags = header["tags"]
-            assert isinstance(header_tags, list)
-            entries.append(
-                SearchEntry(
-                    path=path,
-                    project_id=project_id,
-                    document_id=str(header.get(id_key, path.stem)),
-                    title=str(header.get("title", path.stem)),
-                    kind="experience" if kind == "experiences" else "memory",
-                    summary=(
-                        str(header["summary"]) if kind == "memory" else str(header["purpose"])
-                    ),
-                    status=str(header.get("status", "active")),
-                    scope=(str(header["scope"]) if kind == "memory" else None),
-                    confidence=(
-                        str(header["confidence"]) if header.get("confidence") is not None else None
-                    ),
-                    tags=tuple(str(tag) for tag in header_tags),
-                    recorded_at=(str(header["recorded_at"]) if kind == "experiences" else None),
-                    updated_at=str(header["updated_at"]),
-                )
+        haystack = text.casefold()
+        if any(term not in haystack for term in lowered_terms):
+            continue
+        if not _matches_filters(
+            header,
+            tags=tags,
+            statuses=statuses,
+            filters=active_filters,
+            kind=kind,
+        ):
+            continue
+        id_key = "experience_id" if kind == "experiences" else "memory_id"
+        header_tags = header["tags"]
+        assert isinstance(header_tags, list)
+        entries.append(
+            SearchEntry(
+                path=path,
+                project_id=project_id or "shared",
+                document_id=str(header.get(id_key, path.stem)),
+                title=str(header.get("title", path.stem)),
+                kind="experience" if kind == "experiences" else "memory",
+                summary=(str(header["summary"]) if kind == "memory" else str(header["purpose"])),
+                status=str(header.get("status", "active")),
+                scope=(str(header["scope"]) if kind == "memory" else None),
+                confidence=(
+                    str(header["confidence"]) if header.get("confidence") is not None else None
+                ),
+                tags=tuple(str(tag) for tag in header_tags),
+                recorded_at=(str(header["recorded_at"]) if kind == "experiences" else None),
+                updated_at=str(header["updated_at"]),
             )
+        )
     entries.sort(
         key=lambda entry: parse_datetime_filter(entry.updated_at, end_of_day=False),
         reverse=True,
@@ -704,9 +703,7 @@ def read_experience_at(
     context = context_from_vault(vault, project_id)
     _validate_slugs([experience_id], field="experience_id")
     path = _find_document_path(context.project_store / "experiences", experience_id)
-    header, body = _read_exact_document(path, kind="experiences")
-    if header.get("experience_id") != experience_id or header.get("project_id") != project_id:
-        raise ValueError("experience ID and project_id must match its path")
+    header, body = read_knowledge_document(path, kind="experiences", project_id=project_id)
     return path, header, body
 
 
@@ -733,31 +730,44 @@ def read_memory_at(
         raise ValueError("scope must be project or shared")
     root = _memory_root(vault, expected_project_id, shared=scope == "shared")
     path = _find_document_path(root, memory_id)
-    header, body = _read_memory_file(path, memory_id, scope, expected_project_id)
+    header, body = read_knowledge_document(path, kind="memory", project_id=expected_project_id)
     return path, header, body
 
 
-def _read_memory_file(
-    path: Path, memory_id: str, scope: str, project_id: str | None
+def read_knowledge_document(
+    path: Path, *, kind: str, project_id: str | None
 ) -> tuple[dict[str, object], str]:
-    header, body = _read_exact_document(path, kind="memory")
-    if header.get("memory_id") != memory_id or header.get("scope") != scope:
-        raise ValueError("memory ID and scope must match its path")
-    if header.get("project_id") != project_id:
-        raise ValueError("memory project_id must match its path")
-    header.setdefault("status", "active")
-    return header, body
+    """Read one document under its expected project or shared scope."""
+    return parse_knowledge_document(
+        path.read_text(encoding="utf-8"), path, kind=kind, project_id=project_id
+    )
 
 
-def _read_exact_document(path: Path, *, kind: str) -> tuple[dict[str, object], str]:
-    header, body = split_front_matter(path.read_text(encoding="utf-8"), source_path=path)
+def parse_knowledge_document(
+    text: str, path: Path, *, kind: str, project_id: str | None
+) -> tuple[dict[str, object], str]:
+    """Check schema and storage identity without traversing other documents."""
+    header, body = split_front_matter(text, source_path=path)
     validate_document_header(header, kind=kind)
+    if kind == "experiences":
+        if header["project_id"] != project_id:
+            raise ValueError(f"experience project_id must match path project: {project_id}")
+        document_id = header["experience_id"]
+    else:
+        if project_id is None and header["scope"] != "shared":
+            raise ValueError("memory under shared/memory must use scope: shared")
+        if header.get("project_id") != project_id:
+            raise ValueError("project memory scope and project_id must match its path")
+        header.setdefault("status", "active")
+        document_id = header["memory_id"]
+    if path.name != f"{document_id}.md":
+        raise ValueError(f"{kind} filename must match document ID: {document_id}.md")
     return header, body
 
 
 def _find_document_path(root: Path, document_id: str, *, allow_new: bool = False) -> Path:
     direct = _safe_child(root, f"{document_id}.md")
-    if direct.is_file():
+    if direct.is_file() and not allow_new:
         return direct
     candidates = sorted(root.rglob(f"{document_id}.md")) if root.is_dir() else []
     if not candidates:
@@ -769,17 +779,24 @@ def _find_document_path(root: Path, document_id: str, *, allow_new: bool = False
     return _safe_child(root, str(candidates[0].relative_to(root)))
 
 
-def _search_roots(
-    vault: Path, kind: str, selected: list[str], *, all_projects: bool
-) -> list[tuple[str, Path]]:
-    roots: list[tuple[str, Path]] = []
-    for project_dir in sorted((vault / "projects").iterdir()):
-        if not project_dir.is_dir() or (not all_projects and project_dir.name not in selected):
+def iter_knowledge_paths(
+    vault: Path,
+    *,
+    project_ids: Sequence[str] | None,
+    kinds: tuple[str, ...] = ("experiences", "memory"),
+) -> Iterator[tuple[str, str | None, Path]]:
+    """Yield kind, owner and path. None selects all projects or denotes shared ownership."""
+    roots: list[tuple[str, str | None, Path]] = []
+    for project in sorted((vault / "projects").iterdir()):
+        if not project.is_dir() or (project_ids is not None and project.name not in project_ids):
             continue
-        roots.append((project_dir.name, project_dir / kind))
-    if kind == "memory":
-        roots.append(("shared", vault / "shared" / "memory"))
-    return roots
+        roots.extend((kind, project.name, project / kind) for kind in kinds)
+    if "memory" in kinds:
+        roots.append(("memory", None, vault / "shared" / "memory"))
+    for kind, owner, root in roots:
+        for path in sorted(root.rglob("*.md")):
+            if path.name != "AGENTS.md":
+                yield kind, owner, path
 
 
 def _matches_filters(
@@ -1167,17 +1184,11 @@ def _validate_project_source_format(
 
 
 def _experience_exists(vault: Path, project_id: str, experience_id: str) -> bool:
-    root = vault / "projects" / project_id / "experiences"
-    direct = root / f"{experience_id}.md"
-    candidates = [direct] if direct.is_file() else sorted(root.glob("*.md"))
-    for path in candidates:
-        try:
-            header, _ = split_front_matter(path.read_text(encoding="utf-8"), source_path=path)
-        except (OSError, ValueError):
-            continue
-        if header.get("project_id") == project_id and header.get("experience_id") == experience_id:
-            return True
-    return False
+    try:
+        read_experience_at(vault, project_id, experience_id)
+    except (FileNotFoundError, ValueError, RefineryCliError):
+        return False
+    return True
 
 
 def validate_memory_source_references(vault: Path, header: dict[str, object]) -> None:
@@ -1231,16 +1242,10 @@ def _validate_confidence(confidence: str | None) -> None:
         raise ValueError(f"Unsupported confidence: {confidence}")
 
 
-def _document_path(context: ProjectContext, kind: str, filename: str) -> Path:
-    path = _safe_child(context.project_store / kind, filename)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    return path
-
-
 def _safe_child(root: Path, filename: str) -> Path:
     path = (root / filename).resolve()
     if root.resolve() not in path.parents:
         raise ValueError("document path must remain inside the selected refinery directory")
-    if path.suffix != ".md":
-        raise ValueError("refinery documents must use the .md extension")
+    if path.name != Path(filename).name:
+        raise ValueError("document path must preserve the requested filename")
     return path

@@ -91,6 +91,13 @@ def test_vault_configure_reports_previous_vault_and_config_file(
     assert f"Active vault: {first.resolve()}" in output
     assert f"Config file: {tmp_path / 'config.yaml'}" in output
 
+    monkeypatch.setenv("REFINERY_VAULT", str(first))
+    assert main(["vault", "configure", "--root", str(second)]) == 0
+    output = capsys.readouterr().out
+    assert f"Configured vault: {second.resolve()}" in output
+    assert f"Active vault: {first.resolve()}" in output
+    assert "REFINERY_VAULT" in output
+
 
 def test_cli_initializes_and_connects_project(
     tmp_path: Path,
@@ -300,6 +307,8 @@ def test_cli_upsert_preserves_omitted_fields_and_exact_get_returns_json(
                 "Source",
                 "--purpose",
                 "Test updates",
+                "--status",
+                "inconclusive",
                 "--tag",
                 "domain/test",
                 "--evidence",
@@ -331,7 +340,7 @@ def test_cli_upsert_preserves_omitted_fields_and_exact_get_returns_json(
                 "--title",
                 "Updated source",
                 "--purpose",
-                "Test updates",
+                "背景\n---\n目的",
                 "--expected-updated-at",
                 current["updated_at"],
             ]
@@ -341,6 +350,8 @@ def test_cli_upsert_preserves_omitted_fields_and_exact_get_returns_json(
     capsys.readouterr()
     assert main(["experience", "get", "source", "--project", str(project)]) == 0
     experience = json.loads(capsys.readouterr().out)
+    assert experience["header"]["status"] == "inconclusive"
+    assert experience["header"]["purpose"] == "背景\n---\n目的"
     assert experience["header"]["tags"] == ["domain/test"]
     assert experience["header"]["evidence"][0]["uri"] == "https://example.com"
     assert experience["header"]["related_experiences"] == ["related"]
@@ -630,7 +641,7 @@ def test_cli_can_disable_status_and_reenable_project(
     assert drift["runtime"][-1] == {
         "name": "version_match",
         "ok": False,
-        "detail": "cli=0.10.1, mcp=0.1.0",
+        "detail": "cli=0.10.2, mcp=0.1.0",
     }
 
 

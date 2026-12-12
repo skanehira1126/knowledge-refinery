@@ -1,3 +1,5 @@
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import replace
 import json
 from pathlib import Path
@@ -8,6 +10,7 @@ import anyio
 import pytest
 import yaml
 
+from knowledge_refinery import experience_ops
 from knowledge_refinery.cli import main
 from knowledge_refinery.config_ops import set_active_vault
 from knowledge_refinery.front_matter import render_front_matter
@@ -40,6 +43,7 @@ from knowledge_refinery.mcp_server import refinery_update_tag_description
 from knowledge_refinery.mcp_server import refinery_validate
 from knowledge_refinery.mcp_server import refinery_vault_status
 from knowledge_refinery.mcp_server import serve
+from knowledge_refinery.storage_ops import interprocess_lock
 from knowledge_refinery.tag_ops import TAG_TAXONOMY
 from knowledge_refinery.vault_ops import VaultContext
 from knowledge_refinery.vault_ops import disable_project
@@ -269,7 +273,7 @@ def test_local_mcp_records_searches_and_validates(
     assert tagged_metadata["technologies"] == ["Python"]
     assert refinery_list_projects() == [tagged_metadata]
     assert refinery_info() == {
-        "version": "0.10.1",
+        "version": "0.10.2",
         "schema_version": 2,
         "project_metadata_schema_version": 1,
         "tag_taxonomy_schema_version": 1,
@@ -660,6 +664,125 @@ def test_malformed_memory_does_not_block_healthy_reads_or_search(
     assert refinery_validate()["valid"] is False
 
 
+def test_record_returns_own_revision_when_another_write_follows_unlock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    configured_mcp(tmp_path, monkeypatch)
+    project = str(tmp_path / "pybr")
+
+    @contextmanager
+    def write_after_unlock(target: Path) -> Iterator[None]:
+        with interprocess_lock(target):
+            yield
+        monkeypatch.setattr(experience_ops, "interprocess_lock", interprocess_lock)
+        current = cast(dict[str, str], refinery_get_experience(project, "trial")["header"])
+        refinery_record_experience(
+            project,
+            "B",
+            "Test",
+            "completed",
+            "B",
+            experience_id="trial",
+            expected_updated_at=current["updated_at"],
+        )
+
+    monkeypatch.setattr(experience_ops, "interprocess_lock", write_after_unlock)
+    saved = refinery_record_experience(
+        project, "A", "Test", "completed", "A", experience_id="trial"
+    )
+    with pytest.raises(ValueError, match="stale"):
+        refinery_record_experience(
+            project,
+            "A",
+            "Test",
+            "completed",
+            "A2",
+            experience_id="trial",
+            expected_updated_at=saved["updated_at"],
+        )
+    assert refinery_get_experience(project, "trial")["body"] == "B"
+
+
+def test_multiline_fields_round_trip_with_indented_yaml_separator(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    configured_mcp(tmp_path, monkeypatch)
+    project = str(tmp_path / "pybr")
+    goal = "背景\n---\n目的"
+    first = refinery_create_handoff(project, "作業", "初版", "完了", "本文", handoff_id="first")
+    previous = cast(dict[str, str], first["header"])
+    saved = refinery_create_handoff(
+        project,
+        "作業",
+        goal,
+        "完了",
+        "本文",
+        handoff_id="next",
+        supersedes="first",
+        expected_updated_at=previous["updated_at"],
+    )
+    assert cast(dict[str, str], saved["header"])["goal"] == goal
+    assert refinery_get_handoff("pybr", "next") == saved
+
+
+def test_generated_ids_are_usable_for_japanese_titles(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    configured_mcp(tmp_path, monkeypatch)
+    project = str(tmp_path / "pybr")
+    source = refinery_record_experience(project, "検証", "目的", "completed", "結果")
+    titles = ["検証の前提", "記録の基準"]
+    for title in titles:
+        refinery_record_memory(project, title, "要約", [source["experience_id"]])
+    assert {entry["title"] for entry in refinery_search_memory(project)} == set(titles)
+    assert refinery_validate()["valid"]
+
+
+def test_nested_experience_can_be_referenced_and_updated_in_place(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    vault = configured_mcp(tmp_path, monkeypatch)
+    project = str(tmp_path / "pybr")
+    original = refinery_record_experience(
+        project, "Trial", "Test", "completed", "v1", experience_id="trial"
+    )
+    path = vault / original["path"]
+    nested = path.parent / "imports" / path.name
+    nested.parent.mkdir()
+    path.rename(nested)
+
+    refinery_record_memory(project, "Rule", "Summary", ["trial"])
+    with pytest.raises(ValueError, match="already exists"):
+        refinery_record_experience(
+            project, "Trial", "Test", "completed", "v2", experience_id="trial"
+        )
+    saved = refinery_record_experience(
+        project,
+        "Trial",
+        "Test",
+        "completed",
+        "v2",
+        experience_id="trial",
+        expected_updated_at=original["updated_at"],
+    )
+    assert vault / saved["path"] == nested
+    assert refinery_get_experience(project, "trial")["body"] == "v2"
+    assert refinery_validate()["valid"]
+
+    path.write_bytes(nested.read_bytes())
+    assert "duplicate" in str(refinery_validate()["errors"])
+    with pytest.raises(ValueError, match="Ambiguous"):
+        refinery_record_experience(
+            project,
+            "Trial",
+            "Test",
+            "completed",
+            "v3",
+            experience_id="trial",
+            expected_updated_at=saved["updated_at"],
+        )
+
+
 def test_validate_rejects_path_project_mismatch(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -672,6 +795,7 @@ def test_validate_rejects_path_project_mismatch(
         status="completed",
         body="body",
         experience_id="mismatch",
+        tags=["task/import"],
     )
     path = vault / "projects" / "pybr" / "experiences" / "mismatch.md"
     text = path.read_text(encoding="utf-8").replace("project_id: pybr", "project_id: other")
@@ -681,6 +805,8 @@ def test_validate_rejects_path_project_mismatch(
 
     assert result["valid"] is False
     assert "must match path project" in str(result["errors"])
+    assert refinery_search_experiences(str(project)) == []
+    assert refinery_search_knowledge_tags(str(project), terms=["task/import"])["tags"] == []
 
 
 def test_validate_rejects_invalid_project_metadata(
@@ -725,6 +851,9 @@ def test_validate_rejects_filename_that_does_not_match_id(
 
     assert result["valid"] is False
     assert "filename must match document ID" in str(result["errors"])
+    assert refinery_search_experiences(str(project)) == []
+    with pytest.raises(ValueError, match="Unknown source experience"):
+        refinery_record_memory(str(project), "Rule", "Summary", ["canonical-id"])
 
 
 def test_project_scoped_mcp_rejects_disabled_repository(
@@ -911,7 +1040,7 @@ def test_mcp_search_rejects_ambiguous_scope_and_invalid_filters(
         refinery_search_experiences(str(project), statuses=cast(Any, ["complete"]))
 
 
-def test_repo_scoped_mcp_rejects_invalid_project_metadata(
+def test_repo_scoped_writes_reject_invalid_project_metadata(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     vault = configured_mcp(tmp_path, monkeypatch)
@@ -931,6 +1060,23 @@ def test_repo_scoped_mcp_rejects_invalid_project_metadata(
             body="write must not happen",
             experience_id="must-not-exist",
         )
+    assert (
+        main(
+            [
+                "experience",
+                "upsert",
+                "--project",
+                str(project),
+                "--title",
+                "Trial",
+                "--purpose",
+                "Test",
+                "--experience-id",
+                "must-not-exist",
+            ]
+        )
+        == 2
+    )
     assert not (vault / "projects" / "pybr" / "experiences" / "must-not-exist.md").exists()
 
 
@@ -999,6 +1145,7 @@ def test_handoff_reads_use_vault_identity_without_local_repositories(
     schemas = {tool.name: tool.inputSchema for tool in anyio.run(mcp.list_tools)}
     assert schemas["refinery_get_handoff"]["required"] == ["project_id", "handoff_id"]
     assert "project_path" not in schemas["refinery_list_handoffs"]["properties"]
+    assert schemas["refinery_list_handoffs"]["additionalProperties"] is False
     assert not schemas["refinery_list_handoffs"].get("required")
 
     # Identity always resolves within the active vault, even for the same IDs.

@@ -50,15 +50,17 @@ Codex では `/hooks`（デスクトップでは `Settings → Hooks`）で、�
 
 - 成功、失敗、不採用案をexperienceとして記録し、既存の原則が判断に影響したときは採用・見送りの理由と観測結果も残す
 - experienceから再利用可能なproject memoryとshared memoryを抽出する
-- 現在のrepoから、必要に応じて他repoのknowledgeまで検索する。MCPの検索語は `terms` の配列で指定し、未知の引数はエラーとして返す。[MCPの検索引数](docs/mcp.md)
+- 現在のrepoから、必要に応じて他repoのknowledgeまで検索する。MCPの検索語は `terms` の配列で指定する
 - `refinery_archive_memory`で原則を通常検索から外し、旧IDに本文・理由・任意の後継参照を残す。履歴を含めるには`refinery_search_memory`の`include_archived`を指定する。[運用ルール](docs/knowledge-operations.md#memory-lifecycle)
 - 入力時、対象ツールの実行前後、サブエージェント開始時に、その場面用に保存したprojectの前提をMCPから渡す。[配信先一覧](docs/cli.md#context)
-- 任意でCodexを使い、中央vaultの検証済みsnapshotから根拠付きの深い検索を行う
 - repoごとに利用を無効化・再有効化する
 - 中央vaultを独立したGit repositoryとして履歴管理する
 - 中央vaultを直接開き、project登録なしで横断検索・棚卸し・承認済みの知識更新を行う
 - 特定の作業の状態をhandoffに保存し、新しいチャットで再評価して再開する
 - `refinery-issue` SkillやCLIで独立したissueを管理し、複数projectの紐付け、進捗・タグ・更新履歴を追跡する
+
+MCPでは、experience・memoryの検索と記録、issue・handoffの一覧で未定義の引数を拒否します。
+記録時のタグには `tags`、handoff一覧の絞り込みには `project_id` を使います。[MCPの引数](docs/mcp.md)
 
 登録済みで有効なprojectでは、hookで渡す前提の管理を既定でエージェントに任せます。
 たとえば作業中に注文スキーマの管理元が変わったと確認できたら、エージェントが

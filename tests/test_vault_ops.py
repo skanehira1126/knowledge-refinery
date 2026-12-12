@@ -261,12 +261,16 @@ def test_setup_project_refuses_conflicting_refinery_path(tmp_path: Path) -> None
     (project / ".refinery").mkdir()
     init_vault(vault)
 
-    try:
+    with pytest.raises(ValueError, match="not a symlink"):
         setup_project(project, vault, project_id="pybr", create_link=True)
-    except ValueError as error:
-        assert "not a symlink" in str(error)
-    else:
-        raise AssertionError("conflicting .refinery directory must be rejected")
+    assert not (project / PROJECT_CONFIG).exists()
+    assert not (vault / "projects" / "pybr").exists()
+
+    setup_project(project, vault, project_id="pybr")
+    disable_project(project)
+    with pytest.raises(ValueError, match="not a symlink"):
+        enable_project(project, vault, create_link=True)
+    assert not read_project_config(project).enabled
 
 
 def test_setup_project_does_not_require_symlink(tmp_path: Path) -> None:
@@ -398,10 +402,27 @@ def test_versioned_project_config_can_bind_each_clone_locally(tmp_path: Path) ->
     assert read_project_config(clone).vault_id is None
     assert inspect_project(clone, vault).ready is False
 
-    setup_project(clone, vault, project_id="product")
+    setup_project(clone, vault)
 
     assert read_project_config(clone).vault_id == read_vault_id(vault)
     assert inspect_project(clone, vault).ready is True
+
+
+def test_disable_preserves_legacy_binding_against_vault_switch(tmp_path: Path) -> None:
+    project = tmp_path / "product"
+    project.mkdir()
+    first = init_vault(tmp_path / "first").root
+    other = init_vault(tmp_path / "other").root
+    (project / PROJECT_CONFIG).write_text(
+        f"schema_version: 2\nproject_id: product\nvault_id: '{read_vault_id(first)}'\n",
+        encoding="utf-8",
+    )
+
+    disable_project(project)
+
+    assert read_project_config(project).vault_id == read_vault_id(first)
+    with pytest.raises(ValueError, match="different refinery vault"):
+        enable_project(project, other)
 
 
 def test_setup_project_refuses_project_id_collision(tmp_path: Path) -> None:

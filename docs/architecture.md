@@ -74,7 +74,9 @@ flowchart TB
   変更しません。contextは対象識別であり、利用者承認やfilesystem権限の代わりではありません。
 - symlinkは人間の閲覧用であり、MCPとCLIの必須依存ではありません。
 - vault markerのmanagerとschemaを利用前に検証し、未対応schemaへの書き込みを拒否します。
-- 中央vaultの書き込みはatomic replaceとpath lockで破損を防ぎ、project metadata、experience、memory、tag taxonomyの更新は`expected_updated_at`による楽観的排他で競合上書きを拒否します。
+- 中央vaultの書き込みにはatomic replaceとパス単位のロックを使います。`filelock` が
+  保持プロセスの終了を確認して放棄されたロックを回収します。project metadata、experience、
+  memory、tag taxonomyの更新は`expected_updated_at`による楽観的排他で競合上書きを拒否します。
 - 検索は不正文書を隔離し、exact getは対象IDの正規pathを直接検証します。不正文書の一覧は `refinery_validate` が返します。
 - `handoff_ops.py`は引き継ぎのsnapshotとライフタイムを管理します。通常検索に含めず、
   CLI／MCPの専用操作で取得します。詳細は[引き継ぎガイド](handoffs.md)にあります。

@@ -13,8 +13,8 @@ import yaml
 from knowledge_refinery.errors import RefineryCliError
 from knowledge_refinery.experience_ops import MAX_TAG_DEPTH
 from knowledge_refinery.experience_ops import SLUG_RE
-from knowledge_refinery.experience_ops import validate_document_header
-from knowledge_refinery.front_matter import split_front_matter
+from knowledge_refinery.experience_ops import iter_knowledge_paths
+from knowledge_refinery.experience_ops import read_knowledge_document
 from knowledge_refinery.storage_ops import atomic_write_text
 from knowledge_refinery.storage_ops import interprocess_lock
 from knowledge_refinery.vault_ops import context_from_vault
@@ -256,42 +256,25 @@ def _collect_tag_usage(
     vault: Path, project_id: str | None, *, all_projects: bool
 ) -> dict[str, dict[str, set[str]]]:
     usage: dict[str, dict[str, set[str]]] = {}
-    projects_root = vault / "projects"
-    project_dirs = (
-        sorted(path for path in projects_root.iterdir() if path.is_dir())
-        if all_projects
-        else [projects_root / project_id]
-        if project_id is not None
-        else []
-    )
-    roots: list[tuple[str, Path, str]] = []
-    for project_dir in project_dirs:
-        roots.extend(
-            [
-                ("experiences", project_dir / "experiences", "experiences"),
-                ("project_memory", project_dir / "memory", "memory"),
-            ]
-        )
-    roots.append(("shared_memory", vault / "shared" / "memory", "memory"))
-    for category, root, kind in roots:
-        if not root.is_dir():
+    selected = [project_id] if project_id is not None else []
+    for kind, owner, path in iter_knowledge_paths(
+        vault, project_ids=None if all_projects else selected
+    ):
+        category = "experiences"
+        if kind == "memory":
+            category = "shared_memory" if owner is None else "project_memory"
+        try:
+            header, _ = read_knowledge_document(path, kind=kind, project_id=owner)
+        except (OSError, ValueError, RefineryCliError):
             continue
-        for path in sorted(root.rglob("*.md")):
-            if path.name == "AGENTS.md":
-                continue
-            try:
-                header, _ = split_front_matter(path.read_text(encoding="utf-8"), source_path=path)
-                validate_document_header(header, kind=kind)
-            except (OSError, ValueError, RefineryCliError):
-                continue
-            if kind == "memory" and header.get("status") == "archived":
-                continue
-            document_key = str(path.relative_to(vault))
-            tags = header.get("tags", [])
-            assert isinstance(tags, list)
-            for tag in tags:
-                assert isinstance(tag, str)
-                usage.setdefault(tag, {}).setdefault(category, set()).add(document_key)
+        if kind == "memory" and header.get("status") == "archived":
+            continue
+        document_key = str(path.relative_to(vault))
+        tags = header.get("tags", [])
+        assert isinstance(tags, list)
+        for tag in tags:
+            assert isinstance(tag, str)
+            usage.setdefault(tag, {}).setdefault(category, set()).add(document_key)
     return usage
 
 

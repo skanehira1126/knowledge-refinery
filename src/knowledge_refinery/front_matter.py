@@ -23,8 +23,9 @@ def _split_front_matter_block(text: str) -> tuple[str, str] | None:
     if len(lines) < 3 or lines[0].strip() != "---":
         return None
 
+    # An indented separator can be part of a multiline YAML scalar.
     closing_index = next(
-        (index for index, line in enumerate(lines[1:], start=1) if line.strip() == "---"), None
+        (index for index, line in enumerate(lines[1:], start=1) if line.rstrip() == "---"), None
     )
     if closing_index is None:
         return None

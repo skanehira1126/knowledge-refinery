@@ -102,7 +102,8 @@ knowledge-refinery project metadata update \
 ## 意図せずactive vaultを切り替えた
 
 `vault init`、`vault configure`、`project setup --vault`、明示的な`project enable --vault`は
-ユーザー全体のactive vaultを更新します。元のvaultへ戻します。
+ユーザー設定を更新します。`REFINERY_VAULT` が設定されている場合はその値が優先されるため、
+環境変数を解除するか元のパスに変更してから、設定を戻します。
 
 ```bash
 knowledge-refinery vault configure --root "/absolute/path/to/original-vault"

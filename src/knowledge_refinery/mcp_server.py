@@ -26,17 +26,17 @@ from knowledge_refinery.context_ops import update_context
 from knowledge_refinery.errors import RefineryCliError
 from knowledge_refinery.experience_ops import SearchFilters
 from knowledge_refinery.experience_ops import archive_memory_at
+from knowledge_refinery.experience_ops import iter_knowledge_paths
 from knowledge_refinery.experience_ops import parse_datetime_filter
 from knowledge_refinery.experience_ops import read_experience_at
+from knowledge_refinery.experience_ops import read_knowledge_document
 from knowledge_refinery.experience_ops import read_memory_at
+from knowledge_refinery.experience_ops import record_experience_at
+from knowledge_refinery.experience_ops import record_memory_at
 from knowledge_refinery.experience_ops import search_documents_at
-from knowledge_refinery.experience_ops import upsert_experience_at
-from knowledge_refinery.experience_ops import upsert_memory_at
-from knowledge_refinery.experience_ops import validate_document_header
 from knowledge_refinery.experience_ops import validate_experience_references
 from knowledge_refinery.experience_ops import validate_memory_source_references
 from knowledge_refinery.experience_ops import validate_memory_successor
-from knowledge_refinery.front_matter import split_front_matter
 from knowledge_refinery.handoff_ops import HANDOFF_SCHEMA_VERSION
 from knowledge_refinery.handoff_ops import archive_handoff_at
 from knowledge_refinery.handoff_ops import create_handoff_at
@@ -66,40 +66,43 @@ from knowledge_refinery.vault_ops import read_project_config
 from knowledge_refinery.vault_ops import read_project_metadata
 from knowledge_refinery.vault_ops import read_vault_id
 from knowledge_refinery.vault_ops import resolve_project_context
-from knowledge_refinery.vault_ops import resolve_project_id
+from knowledge_refinery.vault_ops import resolve_registered_project_id
 from knowledge_refinery.vault_ops import update_project_metadata
 from knowledge_refinery.vault_ops import validate_maintenance_context
 
 
-_FILTER_HINTS = {
+_ARGUMENT_HINTS = {
     "refinery_search_experiences": 'Use terms=["word"] for text search.',
     "refinery_search_memory": 'Use terms=["word"] for text and scopes=["project", "shared"].',
     "refinery_list_issues": "Use project_id, status or tag to filter issues.",
+    "refinery_list_handoffs": "Use project_id to select a project.",
+    "refinery_record_experience": "Use tags for the list of knowledge tags.",
+    "refinery_record_memory": "Use tags for the list of knowledge tags.",
 }
 
 
 class _RefineryMCP(FastMCP):
-    """Reject unknown filters before FastMCP can silently discard them and broaden a search."""
+    """Reject unknown arguments before FastMCP can silently drop filters or fields."""
 
     async def list_tools(self) -> list[Tool]:
-        """Advertise the closed input schemas for filtered reads."""
+        """Advertise the closed input schemas for checked tools."""
         tools = await super().list_tools()
         for tool in tools:
-            if tool.name in _FILTER_HINTS:
+            if tool.name in _ARGUMENT_HINTS:
                 tool.inputSchema["additionalProperties"] = False
         return tools
 
     async def call_tool(
         self, name: str, arguments: dict[str, Any]
     ) -> Sequence[ContentBlock] | dict[str, Any]:
-        """Validate filter names against the same registered schema used for discovery."""
-        if name in _FILTER_HINTS:
+        """Validate argument names against the same registered schema used for discovery."""
+        if name in _ARGUMENT_HINTS:
             tool = self._tool_manager.get_tool(name)
             assert tool is not None
             unknown = arguments.keys() - tool.parameters["properties"].keys()
             if unknown:
                 raise ValueError(
-                    f"Unknown arguments: {', '.join(sorted(unknown))}. {_FILTER_HINTS[name]}"
+                    f"Unknown arguments: {', '.join(sorted(unknown))}. {_ARGUMENT_HINTS[name]}"
                 )
         return await super().call_tool(name, arguments)
 
@@ -138,12 +141,6 @@ def _list(value: Sequence[StringValue] | None) -> list[StringValue]:
     return list(value or [])
 
 
-def _validated_project_id(vault: Path, project_path: str) -> str:
-    project_id = resolve_project_id(Path(project_path), vault)
-    read_project_metadata(vault, project_id)
-    return project_id
-
-
 def _knowledge_project_id(
     vault: Path,
     project_path: str | None,
@@ -154,7 +151,7 @@ def _knowledge_project_id(
     if vault_context is None:
         if project_path is None:
             raise ValueError("Specify project_path or an explicit vault_context")
-        return _validated_project_id(vault, project_path)
+        return resolve_registered_project_id(Path(project_path), vault)
     if project_path is not None:
         raise ValueError("project_path and vault_context cannot be used together")
     validate_maintenance_context(vault, vault_context)
@@ -473,7 +470,7 @@ def refinery_record_experience(
     vault = get_active_vault()
     project_id = _knowledge_project_id(vault, project_path, vault_context, require_project=True)
     assert project_id is not None
-    path = upsert_experience_at(
+    path, header = record_experience_at(
         vault,
         project_id,
         title=title,
@@ -490,7 +487,6 @@ def refinery_record_experience(
         expected_updated_at=expected_updated_at,
         clear_confidence=clear_confidence,
     )
-    header, _ = split_front_matter(path.read_text(encoding="utf-8"), source_path=path)
     return {
         "experience_id": str(header["experience_id"]),
         "project_id": str(header["project_id"]),
@@ -576,7 +572,7 @@ def refinery_record_memory(
     """memoryを作成・更新します。更新の省略fieldは保持し、空listはclearします。"""
     vault = get_active_vault()
     project_id = _knowledge_project_id(vault, project_path, vault_context)
-    path = upsert_memory_at(
+    path, header = record_memory_at(
         vault,
         project_id,
         title=title,
@@ -591,7 +587,6 @@ def refinery_record_memory(
         expected_updated_at=expected_updated_at,
         clear_confidence=clear_confidence,
     )
-    header, _ = split_front_matter(path.read_text(encoding="utf-8"), source_path=path)
     return {
         "memory_id": str(header["memory_id"]),
         "scope": str(header["scope"]),
@@ -641,7 +636,7 @@ def refinery_create_handoff(
 ) -> dict[str, object]:
     """引き継ぎを新規保存します。旧版を指定した場合は同じ作業の旧版をアーカイブします。"""
     vault = get_active_vault()
-    project_id = _validated_project_id(vault, project_path)
+    project_id = resolve_registered_project_id(Path(project_path), vault)
     return create_handoff_at(
         vault,
         project_id,
@@ -698,7 +693,7 @@ def refinery_archive_handoff(
 ) -> dict[str, object]:
     """確認済みrevisionの引き継ぎをアーカイブし、内容を保持します。"""
     vault = get_active_vault()
-    project_id = _validated_project_id(vault, project_path)
+    project_id = resolve_registered_project_id(Path(project_path), vault)
     return archive_handoff_at(
         vault,
         project_id,
@@ -715,7 +710,7 @@ def refinery_delete_handoff(
 ) -> dict[str, object]:
     """明示された削除対象として確認済みrevisionのarchived引き継ぎ1件を削除します。"""
     vault = get_active_vault()
-    project_id = _validated_project_id(vault, project_path)
+    project_id = resolve_registered_project_id(Path(project_path), vault)
     return delete_handoff_at(
         vault,
         project_id,
@@ -750,21 +745,17 @@ def refinery_validate(vault_context: VaultContext | None = None) -> dict[str, ob
             errors.extend(handoff_errors)
         except (OSError, ValueError, RefineryCliError) as error:
             errors.append({"path": str(path.relative_to(vault)), "error": str(error)})
-    for path in sorted(vault.rglob("*.md")):
+    for kind, owner, path in iter_knowledge_paths(vault, project_ids=None):
         relative = path.relative_to(vault)
-        parts = relative.parts
-        is_experience = len(parts) >= 4 and parts[0] == "projects" and parts[2] == "experiences"
-        is_project_memory = len(parts) >= 4 and parts[0] == "projects" and parts[2] == "memory"
-        is_shared_memory = len(parts) >= 3 and parts[:2] == ("shared", "memory")
-        if path.name == "AGENTS.md" or not (
-            is_experience or is_project_memory or is_shared_memory
-        ):
-            continue
-        kind = "experiences" if is_experience else "memory"
         try:
-            header, _ = split_front_matter(path.read_text(encoding="utf-8"), source_path=path)
-            validate_document_header(header, kind=kind)
-            _validate_document_location(path, vault, header, kind=kind, seen_ids=seen_ids)
+            header, _ = read_knowledge_document(path, kind=kind, project_id=owner)
+            key = (kind, owner, path.stem)
+            if previous := seen_ids.get(key):
+                raise ValueError(
+                    f"duplicate {kind} ID {path.stem}: "
+                    f"{previous.relative_to(vault)} and {relative}"
+                )
+            seen_ids[key] = path
             if kind == "experiences":
                 validate_experience_references(vault, header)
             else:
@@ -774,46 +765,6 @@ def refinery_validate(vault_context: VaultContext | None = None) -> dict[str, ob
         except (OSError, ValueError, RefineryCliError) as error:
             errors.append({"path": str(path.relative_to(vault)), "error": str(error)})
     return {"valid": not errors, "checked": checked, "errors": errors}
-
-
-def _validate_document_location(
-    path: Path,
-    vault: Path,
-    header: dict[str, object],
-    *,
-    kind: str,
-    seen_ids: dict[tuple[str, str | None, str], Path],
-) -> None:
-    relative = path.relative_to(vault)
-    namespace: str | None
-    if kind == "experiences":
-        expected_project = relative.parts[1]
-        if header.get("project_id") != expected_project:
-            raise ValueError(f"experience project_id must match path project: {expected_project}")
-        namespace = expected_project
-        document_id = str(header["experience_id"])
-    else:
-        scope = str(header["scope"])
-        if relative.parts[:2] == ("shared", "memory"):
-            if scope != "shared":
-                raise ValueError("memory under shared/memory must use scope: shared")
-            namespace = None
-        else:
-            expected_project = relative.parts[1]
-            if scope != "project" or header.get("project_id") != expected_project:
-                raise ValueError("project memory scope and project_id must match its path")
-            namespace = expected_project
-        document_id = str(header["memory_id"])
-
-    key = (kind, namespace, document_id)
-    if path.name != f"{document_id}.md":
-        raise ValueError(f"{kind} filename must match document ID: {document_id}.md")
-    previous = seen_ids.get(key)
-    if previous is not None:
-        raise ValueError(
-            f"duplicate {kind} ID {document_id}: {previous.relative_to(vault)} and {relative}"
-        )
-    seen_ids[key] = path
 
 
 def serve() -> None:

@@ -3,6 +3,9 @@
 Read this when assigning knowledge tags or reviewing the taxonomy. Project discovery tags use
 the separate purpose/domain convention in `refinery-project`.
 
+Pass tags to `refinery_record_experience` and `refinery_record_memory` as a `tags` array.
+Both tools reject unknown arguments.
+
 Reuse the narrowest existing tag whose description fits. Find candidates with
 `refinery_search_knowledge_tags` for known concepts, or `refinery_browse_knowledge_tags` to explore
 a branch. Browsing without `parent_tag` starts at the roots; each call returns immediate children.

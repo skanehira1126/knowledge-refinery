@@ -73,6 +73,17 @@ def test_stdio_server_lists_expected_tools(
                     )
                     schema = next(t.inputSchema for t in result.tools if t.name == name)
                     assert schema["additionalProperties"] is False
+                typo = await session.call_tool(
+                    "refinery_record_memory",
+                    {
+                        "project_path": str(project),
+                        "title": "Rule",
+                        "summary": "Summary",
+                        "source_experiences": ["trial"],
+                        "tag": "task/test",
+                    },
+                )
+                assert typo.isError and typo.structuredContent is None
                 issues = await session.call_tool("refinery_list_issues", {})
                 assert not issues.isError and issues.structuredContent == {"result": []}
                 typo = await session.call_tool(
@@ -152,6 +163,10 @@ def test_stdio_server_lists_expected_tools(
                     },
                 )
                 assert not created.isError and created.structuredContent is not None
+                typo = await session.call_tool(
+                    "refinery_list_handoffs", {"project_ids": ["other"]}
+                )
+                assert typo.isError and typo.structuredContent is None
                 listed = await session.call_tool("refinery_list_handoffs", {})
                 assert not listed.isError and listed.structuredContent is not None
                 assert listed.structuredContent["result"] == [

@@ -1,6 +1,8 @@
 from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
+import subprocess
+import sys
 import time
 
 import pytest
@@ -37,17 +39,30 @@ def test_front_matter_error_reports_the_real_source_path(tmp_path: Path) -> None
 
 def test_interprocess_lock_times_out_and_recovers_stale_lock(tmp_path: Path) -> None:
     target = tmp_path / "experience.md"
+    lock_path = tmp_path / ".experience.md.lock"
+    stale_time = time.time() - 120
     with interprocess_lock(target, timeout=0.1):
-        with pytest.raises(TimeoutError, match="document lock"):
-            with interprocess_lock(target, timeout=0.02):
+        os.utime(lock_path, (stale_time, stale_time))
+        with pytest.raises(TimeoutError):
+            with interprocess_lock(target, timeout=0.2):
                 pass
 
-    lock_path = tmp_path / ".experience.md.lock"
-    lock_path.write_text("abandoned", encoding="ascii")
-    stale_time = time.time() - 120
-    os.utime(lock_path, (stale_time, stale_time))
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import os, sys\n"
+            "from pathlib import Path\n"
+            "from knowledge_refinery.storage_ops import interprocess_lock\n"
+            "with interprocess_lock(Path(sys.argv[1])):\n"
+            "    os._exit(0)",
+            str(target),
+        ],
+        check=True,
+    )
+    assert lock_path.is_file()
 
-    with interprocess_lock(target, timeout=0.1, stale_after=60):
+    with interprocess_lock(target):
         assert lock_path.is_file()
     assert not lock_path.exists()
 

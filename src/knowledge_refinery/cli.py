@@ -46,7 +46,6 @@ from knowledge_refinery.session_cli import configure_session_parser
 from knowledge_refinery.tag_ops import browse_knowledge_tags
 from knowledge_refinery.tag_ops import search_knowledge_tags
 from knowledge_refinery.tag_ops import update_tag_description
-from knowledge_refinery.vault_ops import context_from_vault
 from knowledge_refinery.vault_ops import disable_project
 from knowledge_refinery.vault_ops import enable_project
 from knowledge_refinery.vault_ops import init_vault
@@ -54,6 +53,7 @@ from knowledge_refinery.vault_ops import inspect_maintenance_vault
 from knowledge_refinery.vault_ops import inspect_project
 from knowledge_refinery.vault_ops import read_project_metadata
 from knowledge_refinery.vault_ops import resolve_project_id
+from knowledge_refinery.vault_ops import resolve_registered_project_id
 from knowledge_refinery.vault_ops import setup_project
 from knowledge_refinery.vault_ops import update_project_metadata
 
@@ -235,8 +235,7 @@ def build_parser() -> argparse.ArgumentParser:
     experience_upsert.add_argument(
         "--status",
         choices=EXPERIENCE_STATUS_CHOICES,
-        default="completed",
-        help="experience outcome state",
+        help="experience outcome state (default: completed on creation, unchanged on update)",
     )
     experience_tags = experience_upsert.add_mutually_exclusive_group()
     experience_tags.add_argument("--tag", action="append", default=None, help="search tag")
@@ -528,16 +527,24 @@ def read_body(args: argparse.Namespace) -> str | None:
     return args.body
 
 
+def _report_vault_selection(previous: Path | None, configured: Path, config: Path) -> None:
+    active = get_active_vault()
+    if previous is not None and previous != active:
+        print(f"Previous active vault: {previous}")
+    if configured != active:
+        print(f"Configured vault: {configured}")
+        print("REFINERY_VAULT overrides the configured vault.")
+    print(f"Active vault: {active}")
+    print(f"Config file: {config}")
+
+
 def run_vault_init(args: argparse.Namespace) -> int:
     """Initialize a vault and report each changed path."""
     previous, _ = _active_vault_or_error()
     result = init_vault(Path(args.root), force=bool(args.force))
     config = set_active_vault(result.root)
     print(f"Refinery initialized: {result.root}")
-    if previous is not None and previous != result.root:
-        print(f"Previous active vault: {previous}")
-    print(f"Active vault: {result.root}")
-    print(f"Config file: {config}")
+    _report_vault_selection(previous, result.root, config)
     print(f"Created or updated files: {len(result.changed)}")
     return 0
 
@@ -547,10 +554,7 @@ def run_vault_configure(args: argparse.Namespace) -> int:
     previous, _ = _active_vault_or_error()
     root = Path(args.root).expanduser().resolve()
     config = set_active_vault(root)
-    if previous is not None and previous != root:
-        print(f"Previous active vault: {previous}")
-    print(f"Active vault: {root}")
-    print(f"Config file: {config}")
+    _report_vault_selection(previous, root, config)
     return 0
 
 
@@ -569,7 +573,7 @@ def run_vault_status(args: argparse.Namespace) -> int:
 
 def run_project_setup(args: argparse.Namespace) -> int:
     """Register a repository project and install its managed guide block."""
-    vault = Path(args.vault)
+    vault = Path(args.vault).expanduser().resolve()
     previous, _ = _active_vault_or_error()
     result = setup_project(
         Path(args.target),
@@ -582,16 +586,12 @@ def run_project_setup(args: argparse.Namespace) -> int:
         create_link=bool(args.link),
     )
     config = set_active_vault(vault)
-    active = get_active_vault()
     print(f"Project configured: {result.project_id}")
     print(f"Project config: {result.config_path}")
     print(f"Local vault binding: {result.local_config_path}")
     print(f"Refinery store: {result.project_store}")
     print(f"Project metadata: {result.metadata_path}")
-    if previous is not None and previous != active:
-        print(f"Previous active vault: {previous}")
-    print(f"Active vault: {active}")
-    print(f"Config file: {config}")
+    _report_vault_selection(previous, vault, config)
     if result.link_path is not None:
         print(f"Optional refinery link: {result.link_path}")
     if args.agents:
@@ -603,21 +603,18 @@ def run_project_setup(args: argparse.Namespace) -> int:
 def run_project_enable(args: argparse.Namespace) -> int:
     """Re-enable a configured repository project."""
     previous, _ = _active_vault_or_error()
-    vault = Path(args.vault) if args.vault is not None else get_active_vault()
+    vault = (
+        Path(args.vault).expanduser().resolve() if args.vault is not None else get_active_vault()
+    )
     result = enable_project(Path(args.target), vault, create_link=bool(args.link))
-    if args.vault is not None:
-        config = set_active_vault(vault)
-        active = get_active_vault()
+    config = set_active_vault(vault) if args.vault is not None else None
     print(f"Project enabled: {result.project_id}")
     print(f"Project config: {result.config_path}")
     print(f"Local vault binding: {result.local_config_path}")
     print(f"Refinery store: {result.project_store}")
     print(f"Project metadata: {result.metadata_path}")
-    if args.vault is not None:
-        if previous is not None and previous != active:
-            print(f"Previous active vault: {previous}")
-        print(f"Active vault: {active}")
-        print(f"Config file: {config}")
+    if config is not None:
+        _report_vault_selection(previous, vault, config)
     if result.link_path is not None:
         print(f"Optional refinery link: {result.link_path}")
     if args.agents:
@@ -878,7 +875,7 @@ def run_experience_upsert(args: argparse.Namespace) -> int:
     supersedes = [] if args.clear_supersedes else args.supersedes
     path = upsert_experience_at(
         vault,
-        resolve_project_id(project, vault),
+        resolve_registered_project_id(project, vault),
         title=args.title,
         purpose=args.purpose,
         status=args.status,
@@ -903,7 +900,7 @@ def run_experience_get(args: argparse.Namespace) -> int:
     """Retrieve one exact experience and print its structured payload."""
     project = Path(args.project)
     vault = get_active_vault()
-    current_project_id = resolve_project_id(project, vault)
+    current_project_id = resolve_registered_project_id(project, vault)
     source_project_id, separator, experience_id = args.source.partition("/")
     if not separator:
         source_project_id = current_project_id
@@ -928,7 +925,7 @@ def run_memory_upsert(args: argparse.Namespace) -> int:
     tags = [] if args.clear_tags else args.tag
     path = upsert_memory_at(
         vault,
-        resolve_project_id(project, vault),
+        resolve_registered_project_id(project, vault),
         title=args.title,
         summary=args.summary,
         memory_id=args.memory_id,
@@ -951,7 +948,7 @@ def run_memory_get(args: argparse.Namespace) -> int:
     """Retrieve one exact memory document and print its payload."""
     project = Path(args.project)
     vault = get_active_vault()
-    current_project_id = resolve_project_id(project, vault)
+    current_project_id = resolve_registered_project_id(project, vault)
     path, header, body = read_memory_at(
         vault,
         current_project_id,
@@ -974,7 +971,7 @@ def run_memory_archive(args: argparse.Namespace) -> int:
     vault = get_active_vault()
     header = archive_memory_at(
         vault,
-        resolve_project_id(Path(args.project), vault),
+        resolve_registered_project_id(Path(args.project), vault),
         args.memory_id,
         shared=args.shared,
         reason=args.reason,
@@ -1055,7 +1052,7 @@ def run_tag_browse(args: argparse.Namespace) -> int:
     vault = get_active_vault()
     payload = browse_knowledge_tags(
         vault,
-        resolve_project_id(project, vault),
+        resolve_registered_project_id(project, vault),
         parent_tag=args.parent,
         all_projects=bool(args.all_projects),
     )
@@ -1069,7 +1066,7 @@ def run_tag_search(args: argparse.Namespace) -> int:
     vault = get_active_vault()
     payload = search_knowledge_tags(
         vault,
-        resolve_project_id(project, vault),
+        resolve_registered_project_id(project, vault),
         terms=list(args.terms),
         all_projects=bool(args.all_projects),
     )
@@ -1081,8 +1078,7 @@ def run_tag_describe(args: argparse.Namespace) -> int:
     """Create or update one taxonomy description."""
     project = Path(args.project)
     vault = get_active_vault()
-    project_id = resolve_project_id(project, vault)
-    context_from_vault(vault, project_id)
+    resolve_registered_project_id(project, vault)
     taxonomy = update_tag_description(
         vault,
         tag=args.tag,
@@ -1121,7 +1117,7 @@ def run_document_search(args: argparse.Namespace, *, kind: str, statuses: list[s
     vault = get_active_vault()
     entries = search_documents_at(
         vault,
-        resolve_project_id(project, vault),
+        resolve_registered_project_id(project, vault),
         kind=kind,
         terms=list(args.terms),
         project_ids=list(args.project_id),

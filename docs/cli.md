@@ -12,6 +12,8 @@ knowledge-refinery vault status [--target PATH] [--json]
 vaultはfilesystem directoryであり、どちらも`git init`、commit、push、backupを実行しません。
 `init`はvaultの`.gitignore`へ`/.obsidian/`を追加し、既存のignore設定は保持します。
 active vaultはユーザー全体で1つなので、切り替えると他repoや別taskのMCP検索先も変わります。
+`REFINERY_VAULT` が設定ファイルより優先されます。両者が異なる場合は、設定に保存した
+パスを `Configured vault`、実際に使うパスを `Active vault` として表示します。
 `vault init --force`は不変`vault_id`を保持しますが、vault直下のmanaged README/AGENTS templateを
 file単位で上書きします。local editsとGit差分を確認したうえで明示的に使います。
 
@@ -82,7 +84,8 @@ knowledge-refinery tag describe --project PATH --tag TAG --description TEXT [--e
 ```
 
 `project setup`は中央vaultへ`project.yaml`を必ず作成します。名前、概要、検索用tag、利用技術は
-setup optionで指定できます。project IDを省略するとrepository directory名をlowercase slug化し、
+setup optionで指定できます。project IDを省略すると、設定済みのrepoでは `.refinery.yaml` の
+`project_id` を再利用します。初回はrepository directory名をlowercase slug化し、
 空白、dot、underscore等をhyphenへ揃えます。slugを生成できない名前では`--project-id`を要求します。
 デフォルトではrepository guidanceを変更しません。`--agents`を指定した場合だけ、`--filename`で
 選んだfileへmanaged blockを追記します。既定は`AGENTS.md`、言語は`jp`です。未設定repoから
@@ -128,7 +131,8 @@ knowledge-refinery experience search [TERMS...] --project PATH [filters]
 
 主なupsert optionは`--status`、`--experience-id`、`--tag`、`--evidence`、
 `--related-experience`、`--supersedes`、`--confidence`、`--body`、`--body-file`、
-`--expected-updated-at`です。更新時の省略optionは現在値を保持します。listのclearは
+`--expected-updated-at`です。新規作成時に`--status`を省略すると`completed`になります。
+更新時の省略optionは現在値を保持します。listのclearは
 `--clear-tags`、`--clear-evidence`、`--clear-related-experiences`、`--clear-supersedes`、
 confidenceのclearは`--clear-confidence`を使います。filenameはIDから一意に生成されます。
 CLIのevidenceは`file:path`、`untracked:path`、`git:commit:path`、`mlflow:uri`、`url:uri`、
@@ -157,8 +161,9 @@ knowledge-refinery memory archive MEMORY_ID --project PATH --reason TEXT --expec
 
 project memoryのsourceは現在projectのexperience ID、`--shared` で作るshared memoryのsourceは `project-id/experience-id` 形式を少なくと2件、2 projectから指定します。
 
-memoryのfilenameはIDから一意に生成されます。既存memoryを更新する場合は、`memory get`または
-MCPの`refinery_get_memory`から取得したrevisionを`--expected-updated-at`へ渡します。
+memoryのfilenameはIDから一意に生成されます。`--memory-id`を省略するとタイトルからIDを作り、
+英数字のslugが得られない場合はタイトルのハッシュを使います。更新時は保存済みのIDを指定し、
+`memory get`またはMCPの`refinery_get_memory`から取得したrevisionを`--expected-updated-at`へ渡します。
 省略したsource/tag/confidenceは保持し、`--clear-tags`と`--clear-confidence`だけが明示clearです。
 revisionなしの上書きとstale revisionは拒否されます。
 

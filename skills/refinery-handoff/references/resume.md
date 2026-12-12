@@ -3,6 +3,7 @@
 With explicit project and handoff IDs, call `refinery_get_handoff(project_id, handoff_id)` directly.
 Otherwise use `refinery_list_handoffs(project_id=..., task_id=...)` to inspect metadata without
 loading every body. Omit `project_id` to discover handoffs across all projects in the active vault.
+If the tool rejects an unknown filter, correct its name and keep the requested scope.
 Use the selected record's `header.project_id` and `header.handoff_id` for exact get; handoff IDs
 can repeat across projects. Reads need no local repository or repo-status preflight.
 The list returns active records by default; `include_archived: true` includes older snapshots.

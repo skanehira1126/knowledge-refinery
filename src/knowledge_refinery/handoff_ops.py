@@ -266,16 +266,17 @@ def create_handoff_at(
             "superseded_by": None,
         }
         _write_handoff(path, header, body)
-        if previous is not None:
-            try:
+        try:
+            saved = _read_handoff(root, project_id, document_id)
+            if previous is not None:
                 _write_handoff(
                     previous.path, _archive_header(previous, document_id), previous.body
                 )
-            except OSError:
-                # Keep the predecessor authoritative if replacement cannot finish.
-                path.unlink()
-                raise
-        return _read_handoff(root, project_id, document_id)
+        except (OSError, ValueError, RefineryCliError):
+            # Keep the predecessor authoritative if replacement cannot finish.
+            path.unlink()
+            raise
+        return saved
 
 
 def archive_handoff_at(

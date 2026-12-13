@@ -68,5 +68,6 @@ flowchart LR
 
 !!! important "安全上の境界"
     CLIとMCPはvaultのGit初期化、commit、push、backupを自動実行しません。secret、credential、
-    個人情報、顧客データもknowledgeへ保存しません。また、このrepository自身の作業記録には
-    Knowledge Refineryを使いません。
+    個人情報、顧客データもknowledgeへ保存しません。
+    Knowledge Refinery自体の開発では、日常の知見を記録する中央vaultと、
+    [動作確認用の一時vault](development.md#test-vault)を分けます。

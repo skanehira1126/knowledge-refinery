@@ -1,5 +1,32 @@
 # 開発・リリース
 
+## 本番vaultと検証用vaultを分ける {#test-vault}
+
+このリポジトリで得た知見は、リリース版のPluginとCLIを使って中央vaultの
+`knowledge-refinery` projectに記録します。開発中のCLI・MCP・hookは一時環境で検証します。
+
+`vault init` と `project setup` は指定したvaultをユーザー設定に保存します。一時vaultを指定するだけでは
+他のリポジトリの接続先も切り替わります。次の例をリポジトリのルートから実行すると、サブシェル内だけで
+設定ファイルと作業ディレクトリを切り替え、設定より優先される `REFINERY_VAULT` も解除できます。
+
+```bash
+(
+  set -eu
+  checkout="$(pwd -P)"
+  work="$(mktemp -d)"
+  unset REFINERY_VAULT
+  export REFINERY_CONFIG="$work/config.yaml"
+  mkdir "$work/repo"
+  cd "$work/repo"
+  uv run --project "$checkout" knowledge-refinery vault init --root "$work/vault"
+  uv run --project "$checkout" knowledge-refinery project setup --vault "$work/vault" --project-id example
+  uv run --project "$checkout" knowledge-refinery project status --json
+)
+```
+
+MCPやhookを検証するときは、上のサブシェル内で開発版を起動します。普段のホストに接続済みの
+MCPには、この一時設定は反映されません。pytestではテストごとに作業ディレクトリと設定を分離します。
+
 ## 検証
 
 ```bash
@@ -39,6 +66,7 @@ uv run tox
 codex plugin marketplace upgrade knowledge-refinery
 ```
 
-GitHub から uv で導入した CLI は、Plugin とあわせて `uv tool upgrade knowledge-refinery` で更新します。開発checkoutへ再接続するときは、そのrootで `PLUGIN_ROOT="$(pwd -P)"` を設定し、`uv tool install --force --editable "$PLUGIN_ROOT"` を実行します。
+GitHub から uv で導入した CLI は、Plugin とあわせて `uv tool upgrade knowledge-refinery` で更新します。
+開発版の確認には上記の一時環境を使い、普段のホストが参照するCLIはリリース版のままにします。
 
 ローカルmarketplaceで反映を確認する場合も、Pluginを再installして新しいtaskを開きます。manifest、MCP tool名・引数・戻り値、YAML schemaを変更した場合はREADME、Skills、docs、テストを同時に更新します。

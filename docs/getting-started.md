@@ -31,6 +31,9 @@ Codex と Claude Code は、それぞれの PATH にある `knowledge-refinery` 
 
 === "開発checkout"
 
+    `--editable` では、同じPATHを使うMCPやhookにも開発中の変更が反映されます。
+    本番vaultを使う環境では、[一時環境での検証手順](development.md#test-vault)を使ってください。
+
     ```bash
     PLUGIN_ROOT="$(pwd -P)"  # knowledge-refinery checkoutのrootで実行
     uv tool install --editable "$PLUGIN_ROOT"

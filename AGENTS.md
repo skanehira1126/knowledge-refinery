@@ -1,7 +1,11 @@
 # Repository Maintenance Guide
 
 このリポジトリは、ローカルMCPサーバーを含むKnowledge Refinery Codex Pluginと、そのPython CLIを管理する。
-このリポジトリ自身ではKnowledge Refineryを使って作業記録を管理しない。
+
+## 本番vaultと開発環境
+
+- このリポジトリの開発で得た知見は、導入済みのリリース版Plugin・CLIを使い、Pluginの運用指示に従って中央vaultの `knowledge-refinery` projectで検索・記録する。リポジトリのルートで `knowledge-refinery project status --json` を実行し、`ready`、`enabled`、`vault_match` がすべてtrueの場合だけ利用する。
+- 開発中のCLI・MCP・hookの検証には、[開発手順](docs/development.md#test-vault)に従って一時repo・一時vault・専用の `REFINERY_CONFIG` を使う。親環境の `REFINERY_VAULT` を引き継がず、本番vaultやこのリポジトリの登録設定をテスト対象にしない。
 
 ## Source of truth
 

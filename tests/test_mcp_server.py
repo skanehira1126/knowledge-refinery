@@ -38,6 +38,7 @@ from knowledge_refinery.mcp_server import refinery_search_experiences
 from knowledge_refinery.mcp_server import refinery_search_knowledge_tags
 from knowledge_refinery.mcp_server import refinery_search_memory
 from knowledge_refinery.mcp_server import refinery_sidebar_project_status
+from knowledge_refinery.mcp_server import refinery_sidebar_tag_inventory
 from knowledge_refinery.mcp_server import refinery_update_context
 from knowledge_refinery.mcp_server import refinery_update_project_metadata
 from knowledge_refinery.mcp_server import refinery_update_tag_description
@@ -81,7 +82,12 @@ def test_sidebar_project_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     with pytest.raises(ValueError, match="absolute"):
         refinery_sidebar_project_status(".")
     assert not refinery_sidebar_project_status(str(tmp_path))["ready"]
+    inventory = refinery_sidebar_tag_inventory(str(project))
+    assert {tag["tag"] for tag in inventory["tags"]} >= {"domain", "domain/test", "task/search"}
+    assert not inventory["all_projects"]
     disable_project(project)
+    with pytest.raises(ValueError, match="disabled"):
+        refinery_sidebar_tag_inventory(str(project), all_projects=True)
     assert not refinery_sidebar_project_status(str(project))["ready"]
 
 

@@ -52,6 +52,7 @@ from knowledge_refinery.tag_ops import TAG_TAXONOMY_SCHEMA_VERSION
 from knowledge_refinery.tag_ops import TagBrowseResult
 from knowledge_refinery.tag_ops import TagSearchResult
 from knowledge_refinery.tag_ops import browse_knowledge_tags
+from knowledge_refinery.tag_ops import inventory_knowledge_tags
 from knowledge_refinery.tag_ops import search_knowledge_tags
 from knowledge_refinery.tag_ops import update_tag_description
 from knowledge_refinery.tag_taxonomy import TagTaxonomy
@@ -80,6 +81,7 @@ _READ_ONLY = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
 
 _ARGUMENT_HINTS = {
     "refinery_open_sidebar": "Launch the sidebar with no arguments.",
+    "refinery_sidebar_tag_inventory": "Use all_projects to select the vault-wide scope.",
     "refinery_sidebar_project_status": "Use an absolute project_path.",
     "refinery_search_experiences": 'Use terms=["word"] for text search.',
     "refinery_search_memory": 'Use terms=["word"] for text and scopes=["project", "shared"].',
@@ -412,6 +414,18 @@ def refinery_search_knowledge_tags(
         terms=terms,
         all_projects=all_projects,
     )
+
+
+@mcp.tool(annotations=_READ_ONLY, meta=_APP_ONLY)
+def refinery_sidebar_tag_inventory(
+    project_path: str | None,
+    all_projects: bool = False,
+    vault_context: VaultContext | None = None,
+) -> TagSearchResult:
+    """棚卸し用に指定範囲の全階層のタグと件数を一度に取得します。"""
+    vault = get_active_vault()
+    project_id = _knowledge_project_id(vault, project_path, vault_context)
+    return inventory_knowledge_tags(vault, project_id, all_projects=all_projects)
 
 
 @mcp.tool()

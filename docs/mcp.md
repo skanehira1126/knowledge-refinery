@@ -13,6 +13,7 @@ experience・memoryの検索と記録、タグ定義の更新、issue・handoff�
 |---|---|---|
 | `refinery_list_projects` | active vaultのproject metadata一覧 | 管理tool |
 | `refinery_open_sidebar` | 引数なしでグローバル Sidebar App を開く | アプリ専用・読み取り |
+| `refinery_sidebar_tag_inventory` | 全階層の定義と件数を1回の文書走査で取得 | アプリ専用・repo / vault context |
 | `refinery_sidebar_project_status` | `project_path` に指定した repo ルートの絶対パスと連携状態を照合 | アプリ専用・読み取り |
 | `refinery_info` | MCP package/schema versionとactive vault ID | 管理tool |
 | `refinery_list_issues` | 任意の `project_id`・`status`・`tag` の全条件に一致するissueの一覧。更新順、履歴は省略 | active vault |
@@ -166,6 +167,8 @@ projectとshared memoryを集計し、`all_projects: true`で全projectへ広げ
 `refinery_search_knowledge_tags`の`terms`はtag pathと説明に対する大文字小文字を区別しない
 AND検索です。taxonomyに定義済みの未使用tagと、文書で使用済みだが説明が未定義のtagを
 どちらも返します。後者は`description: null`、`defined: false`です。
+
+サイドバーで棚卸しを選ぶと `refinery_sidebar_tag_inventory` が `terms: []` の TagSearchResult を返します。範囲は browse と同じです。利用0件はその範囲の集計結果で、削除の許可を意味しません。
 
 browseとsearchは集計範囲全体の住所未確定件数 `unaddressed_count` と、読み取りに失敗した件数 `skipped_count` も返します。
 `taxonomy_schema_version` はマスターの版です。`refinery_info.tag_taxonomy_schema_version` はサーバーが書き込む現行版です。

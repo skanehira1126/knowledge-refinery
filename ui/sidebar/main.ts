@@ -1,4 +1,6 @@
 import { call, connect } from "./bridge";
+import { knowledge } from "./knowledge";
+import { tags } from "./tags";
 import { handoffs } from "./handoffs";
 import {
   View,
@@ -110,6 +112,12 @@ async function start() {
     main.append(content);
     const view = new View(content, session);
     if (tab === "handoff") void view.load((v) => handoffs(v));
+    else {
+      const scope = session.scope!;
+      void view.load((v) =>
+        tab === "memory" ? knowledge(v, scope, route) : tags(v, scope, route),
+      );
+    }
   }
   function chooseScope(route: Route) {
     const project = input("", "リポジトリの絶対パス");

@@ -268,6 +268,7 @@ def test_stdio_server_lists_expected_tools(
             "refinery_info",
             "refinery_open_sidebar",
             "refinery_sidebar_project_status",
+            "refinery_sidebar_tag_inventory",
             "refinery_list_projects",
             "refinery_record_experience",
             "refinery_record_memory",
@@ -325,6 +326,9 @@ def test_stdio_server_lists_expected_tools(
                 "repositoryまたはvault contextで指定したproject metadataを取得します。"
             ),
             "refinery_open_sidebar": "Knowledge Refineryのサイドバーを開きます。",
+            "refinery_sidebar_tag_inventory": (
+                "棚卸し用に指定範囲の全階層のタグと件数を一度に取得します。"
+            ),
             "refinery_sidebar_project_status": (
                 "絶対パスで指定したrepoの連携状態とproject IDをサイドバーに返します。"
             ),

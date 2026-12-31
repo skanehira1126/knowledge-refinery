@@ -190,3 +190,165 @@ test("引き継ぎを再取得し、対応ホストでだけ未送信の新規�
   await ui.getByText(/資料が変更/).waitFor();
   assert.equal(messages.length, 1);
 });
+
+async function seed({ call, repos }) {
+  const [project_path, other] = repos;
+  const define = async (tag, description) => {
+    const { taxonomy_updated_at } = await call("browse_knowledge_tags", {
+      project_path,
+    });
+    await call("update_tag_description", {
+      project_path,
+      tag,
+      description,
+      expected_updated_at: taxonomy_updated_at,
+    });
+  };
+  await define("domain/data", "データ");
+  await define("tech/postgres", "旧表記");
+  await define("tech/postgresql", "DB");
+  const tags = ["domain/data", "tech/postgres"];
+  const trial = {
+    title: "移行試行",
+    purpose: "動作確認",
+    status: "completed",
+    body: "照合済み",
+    evidence: [
+      {
+        type: "file",
+        path: "report.md",
+        git_state: "untracked",
+        retention: "reference",
+      },
+    ],
+    tags,
+    experience_id: "trial",
+  };
+  await call("record_experience", { project_path: other, ...trial });
+  await call("record_experience", {
+    ...trial,
+    project_path,
+    title: "別の検証",
+    tags: ["domain/data", "tech/postgresql"],
+  });
+  await call("record_memory", {
+    project_path,
+    title: "移行原則",
+    summary: "確認結果",
+    source_experiences: ["alpha/trial", "beta/trial"],
+    tags: [...tags, "tech/postgresql"],
+    shared: true,
+    memory_id: "decision",
+  });
+  return { define, trial };
+}
+async function repo({ ui, click }, path, tab) {
+  await click(tab);
+  await ui.getByLabel("参照元リポジトリ").fill(path);
+  await click("リポジトリを確認");
+}
+test("共有原則と別プロジェクトの試行を往復し、タグを編集する", async (t) => {
+  const fx = await fixture(t);
+  const { define, trial } = await seed(fx);
+  const { call, open, repos, calls } = fx;
+  const project_path = repos[0];
+  for (let i = 0; i < 10; i++)
+    await call("record_experience", {
+      ...trial,
+      title: "移行" + i,
+      project_path,
+      experience_id: "trial-" + i,
+      tags: ["domain/data"],
+    });
+  const app = await open();
+  const { ui, click } = app;
+  await repo(app, project_path, "原則と根拠");
+  const search = ui.getByPlaceholder("タイトルや本文を検索");
+  await search.fill("移行");
+  await search.press("Enter");
+  await click("次へ");
+  await ui.getByText("移行原則", { exact: true }).click();
+  await click("beta/trial");
+  await ui.getByText("report.md").waitFor();
+  await click("共有原則 · 移行原則");
+  await click("tech/postgres");
+  await ui.getByText(/配下を含む 1 件/).waitFor();
+  await click("このタグを管理");
+  const description = ui.getByRole("textbox", { name: "説明", exact: true });
+  await description.fill("新しい入力");
+  await define("tech/postgres", "別の更新");
+  await click("説明を保存");
+  await ui.getByText(/最新の説明\s*別の更新/).waitFor();
+  assert.equal(await description.inputValue(), "新しい入力");
+  await click("最新の版を確認して編集を続ける");
+  await click("説明を保存");
+  await ui.getByText(/辞書に保存し/).waitFor();
+  assert.equal(await description.inputValue(), "新しい入力");
+  const original = await call("get_memory", {
+    project_path,
+    memory_id: "decision",
+    scope: "shared",
+  });
+  const child = ui.locator("details").filter({ hasText: "子タグを追加" });
+  await child.locator("summary").click();
+  await child.getByLabel("子タグ名").fill("child");
+  await child.getByLabel("説明").fill("子の説明");
+  await child.getByRole("button", { name: "タグを登録" }).click();
+  await ui
+    .getByRole("heading", { name: "tech/postgres/child", exact: true })
+    .waitFor();
+  assert.deepEqual(
+    await call("get_memory", {
+      project_path,
+      memory_id: "decision",
+      scope: "shared",
+    }),
+    original,
+  );
+  await ui.getByLabel("棚卸し").selectOption("zero");
+  await ui.locator("aside").getByText("tech/postgres/child").waitFor();
+  assert.equal(
+    calls.filter((c) => c === "refinery_sidebar_tag_inventory").length,
+    1,
+  );
+  await click("参照元を変更");
+  await ui.getByLabel("参照元リポジトリ").fill(fx.dir);
+  await click("リポジトリを確認");
+  await ui.getByRole("alert").waitFor();
+  assert.ok(!calls.includes("refinery_vault_status"));
+});
+test("通信の再試行と参照元変更後の遅延応答を分離する", async (t) => {
+  const fx = await fixture(t);
+  await seed(fx);
+  let retry = true;
+  const pending = Promise.withResolvers();
+  const requested = Promise.withResolvers();
+  const app = await fx.open({
+    intercept: async ({ name }) => {
+      if (name === "refinery_list_handoffs" && retry) {
+        retry = false;
+        return {
+          isError: true,
+          content: [{ type: "text", text: "読み取りエラー" }],
+        };
+      }
+      if (name === "refinery_get_memory") {
+        requested.resolve();
+        await pending.promise;
+      }
+    },
+  });
+  const { ui, click } = app;
+  await ui.getByText("読み取りエラー").waitFor();
+  await click("再読み込み");
+  await ui.getByText("該当する記録がありません。").waitFor();
+  await repo(app, fx.repos[0], "原則と根拠");
+  await ui.getByText("移行原則").click();
+  await requested.promise;
+  await click("参照元を変更");
+  pending.resolve();
+  await ui.getByLabel("参照元リポジトリ").fill(fx.repos[1]);
+  await click("リポジトリを確認");
+  await ui.getByText("移行試行").waitFor();
+  assert.equal(await ui.getByText("beta/trial", { exact: true }).count(), 0);
+});

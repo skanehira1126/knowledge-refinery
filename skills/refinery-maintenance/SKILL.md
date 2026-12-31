@@ -28,7 +28,8 @@ use the shared repo access check. Vault-wide validation and project listing rema
 independently; never switch access routes to bypass a repo opt-out.
 
 The desktop app uses `refinery_open_sidebar` and `refinery_sidebar_project_status`
-for UI launch and repo checks. These app-only tools do not grant access or replace the
+for UI launch and repo checks, and `refinery_sidebar_tag_inventory` to list all tag paths
+in the selected scope. Zero counts exclude archived memories. These app-only tools do not grant access or replace the
 shared repo access check.
 
 ## Check the affected knowledge

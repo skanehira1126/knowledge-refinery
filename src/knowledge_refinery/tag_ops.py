@@ -31,6 +31,7 @@ __all__ = [
     "TagResult",
     "TagTaxonomy",
     "browse_knowledge_tags",
+    "inventory_knowledge_tags",
     "search_knowledge_tags",
     "read_tag_taxonomy",
     "update_tag_description",
@@ -110,6 +111,20 @@ def search_knowledge_tags(
         raise ValueError("tag search requires one or more non-empty terms")
     listing, _ = _list_tags(vault, project_id, all_projects, terms=terms)
     return {"terms": terms, **listing}
+
+
+def inventory_knowledge_tags(
+    vault: Path, project_id: str | None, *, all_projects: bool
+) -> TagSearchResult:
+    """Return every known path and its counts from one scan of the selected scope.
+
+    Args:
+        vault: Active vault root.
+        project_id: Registered project, or None for explicit vault maintenance.
+        all_projects: Include all projects in addition to shared memory.
+    """
+    listing, _ = _list_tags(vault, project_id, all_projects, terms=[])
+    return {"terms": [], **listing}
 
 
 def _list_tags(

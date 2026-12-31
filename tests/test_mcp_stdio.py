@@ -63,6 +63,22 @@ def test_stdio_server_lists_expected_tools(
             async with ClientSession(reader, writer) as session:
                 await session.initialize()
                 result = await session.list_tools()
+                launch = next(t for t in result.tools if t.name == "refinery_open_sidebar")
+                uri = "ui://knowledge-refinery/sidebar-v1.html"
+                assert launch.meta == {
+                    "ui": {"resourceUri": uri, "visibility": ["app"]},
+                    "openai/ui": {"entrypoints": [{"type": "global"}]},
+                }
+                assert launch.annotations and launch.annotations.readOnlyHint
+                assert launch.inputSchema["properties"] == {}
+                opened = await session.call_tool(launch.name, {})
+                assert not opened.isError and opened.structuredContent
+                assert set(opened.structuredContent) == {"version"}
+                (resource,) = (
+                    await session.read_resource(launch.meta["ui"]["resourceUri"])
+                ).contents
+                assert resource.mimeType == "text/html;profile=mcp-app"
+                assert hasattr(resource, "text") and "Knowledge Refinery" in resource.text
                 branch = await session.call_tool(
                     "refinery_browse_knowledge_tags",
                     {"project_path": str(project), "parent_tag": "domain/test"},
@@ -250,6 +266,8 @@ def test_stdio_server_lists_expected_tools(
             "refinery_get_memory",
             "refinery_get_project_metadata",
             "refinery_info",
+            "refinery_open_sidebar",
+            "refinery_sidebar_project_status",
             "refinery_list_projects",
             "refinery_record_experience",
             "refinery_record_memory",
@@ -305,6 +323,10 @@ def test_stdio_server_lists_expected_tools(
             ),
             "refinery_get_project_metadata": (
                 "repositoryまたはvault contextで指定したproject metadataを取得します。"
+            ),
+            "refinery_open_sidebar": "Knowledge Refineryのサイドバーを開きます。",
+            "refinery_sidebar_project_status": (
+                "絶対パスで指定したrepoの連携状態とproject IDをサイドバーに返します。"
             ),
             "refinery_info": (
                 "MCP packageと文書schemaのversionを返し、CLIとのずれを確認できるようにします。"

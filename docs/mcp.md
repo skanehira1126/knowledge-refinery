@@ -12,6 +12,8 @@ experience・memoryの検索と記録、タグ定義の更新、issue・handoff�
 | Tool | 用途 | repo gate |
 |---|---|---|
 | `refinery_list_projects` | active vaultのproject metadata一覧 | 管理tool |
+| `refinery_open_sidebar` | 引数なしでグローバル Sidebar App を開く | アプリ専用・読み取り |
+| `refinery_sidebar_project_status` | `project_path` に指定した repo ルートの絶対パスと連携状態を照合 | アプリ専用・読み取り |
 | `refinery_info` | MCP package/schema versionとactive vault ID | 管理tool |
 | `refinery_list_issues` | 任意の `project_id`・`status`・`tag` の全条件に一致するissueの一覧。更新順、履歴は省略 | active vault |
 | `refinery_get_issue` | `issue_id` に対応する本文・完了条件・履歴・revision | active vault |
@@ -38,6 +40,18 @@ experience・memoryの検索と記録、タグ定義の更新、issue・handoff�
 | `refinery_archive_handoff` | revisionを指定した引き継ぎのアーカイブ | `project_path` |
 | `refinery_delete_handoff` | revisionを指定したarchived引き継ぎ1件の削除 | `project_path` |
 | `refinery_validate` | active vaultのYAMLとprovenance検証 | 管理tool |
+
+## サイドバーの接続
+
+`refinery_open_sidebar` は `{}` で呼び出し、サーバーの版だけを返します。
+`ui://knowledge-refinery/sidebar-v1.html` は `text/html;profile=mcp-app` の単一リソースです。
+[グローバル起動](https://developers.openai.com/plugins/build/extensions#sidebar-apps)の後、画面が必要なデータを MCP から取得します。
+`refinery_sidebar_project_status` は `project_id`、`active_vault_id` と
+`ready`、`enabled`、`vault_match` を返します。3項目がすべて true の場合だけ repo のナレッジを参照します。
+
+`refinery_get_handoff` で選択した資料を再確認し、利用者の操作でだけ
+[新しいチャットの下書き](https://github.com/openai/mcp-extensions/blob/main/docs/spec.md#prompt-target-and-send-behavior)
+を要求します。拡張の通知がないホストには `ui/message` を送りません。
 
 ## vaultを直接開く保守入口 {#vault-maintenance}
 

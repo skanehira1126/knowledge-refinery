@@ -233,6 +233,9 @@ async def _validate_codex_loading() -> None:
 
 def validate() -> None:
     _validate_plugin()
+    sidebar = ROOT / "src" / "knowledge_refinery" / "data" / "sidebar" / "index.html"
+    if not sidebar.read_text(encoding="utf-8").startswith("<!doctype html>"):
+        raise ValueError("Missing Sidebar App bundle. Run npm run build in ui/sidebar.")
     _validate_mcp(ROOT / ".mcp.json")
     _validate_mcp(ROOT / ".claude-plugin" / "plugin.json")
     _validate_skills()

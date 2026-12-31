@@ -32,6 +32,14 @@ codex plugin marketplace add skanehira1126/knowledge-refinery
 
 マーケットプレイスを追加したら、Codex のプラグイン画面で `knowledge-refinery` をインストールします。
 
+### Sidebar App
+
+対応する ChatGPT デスクトップでは、サイドバーから **Knowledge Refinery** を開きます。
+引き継ぎをプロジェクトで絞り、目的と完了条件を確認して「再開依頼を下書き」を選びます。
+新しいチャットに入るのは保存元の ID と照合依頼です。作業先を確認してから送信してください。
+未送信の下書きに対応していないホストでは依頼文をコピーできます。
+画面は CLI に同梱され、Node.js や常駐する HTTP サーバーは不要です。
+
 ### vault と利用先リポジトリの設定
 
 利用したいリポジトリで新しいセッションを開きます。Codex では `$refinery-project`、

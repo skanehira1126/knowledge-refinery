@@ -37,6 +37,7 @@ from knowledge_refinery.mcp_server import refinery_record_memory
 from knowledge_refinery.mcp_server import refinery_search_experiences
 from knowledge_refinery.mcp_server import refinery_search_knowledge_tags
 from knowledge_refinery.mcp_server import refinery_search_memory
+from knowledge_refinery.mcp_server import refinery_sidebar_project_status
 from knowledge_refinery.mcp_server import refinery_update_context
 from knowledge_refinery.mcp_server import refinery_update_project_metadata
 from knowledge_refinery.mcp_server import refinery_update_tag_description
@@ -64,6 +65,24 @@ def configured_mcp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     register_tags(vault, "domain/test", "task/testing", "task/search", "task/import")
     set_active_vault(vault)
     return vault
+
+
+def test_sidebar_project_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Check a supplied root without opting in a disabled or unrelated repository."""
+    vault = configured_mcp(tmp_path, monkeypatch)
+    project = tmp_path / "pybr"
+    assert refinery_sidebar_project_status(str(project)) == {
+        "ready": True,
+        "enabled": True,
+        "vault_match": True,
+        "project_id": "pybr",
+        "active_vault_id": read_vault_id(vault),
+    }
+    with pytest.raises(ValueError, match="absolute"):
+        refinery_sidebar_project_status(".")
+    assert not refinery_sidebar_project_status(str(tmp_path))["ready"]
+    disable_project(project)
+    assert not refinery_sidebar_project_status(str(project))["ready"]
 
 
 def test_issue_mcp_reads_share_cli_filters_history_and_revision(

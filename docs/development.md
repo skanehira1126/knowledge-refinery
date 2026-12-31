@@ -27,6 +27,26 @@
 MCPやhookを検証するときは、上のサブシェル内で開発版を起動します。普段のホストに接続済みの
 MCPには、この一時設定は反映されません。pytestではテストごとに作業ディレクトリと設定を分離します。
 
+## Sidebar App を開発する
+
+`ui/sidebar` の TypeScript と CSS が編集元です。リポジトリのルートで `uv sync --extra dev --extra docs` を実行してから次を実行します。
+
+```bash
+cd ui/sidebar
+npm ci
+npm run build
+npx playwright install chromium
+npm test
+```
+
+`src/knowledge_refinery/data/sidebar/index.html` の再生成結果もコミットします。CI は再ビルド差分と wheel の同梱内容を確認します。
+ブラウザテストでは一時 vault と2つの一時 repo を作成し、ホストを模した iframe の親ウィンドウが
+開発版の stdio MCP にリクエストを渡します。
+
+配布前にデスクトップでも別途確認します。一時環境の CLI・設定だけを使うローカルプラグインを読み込み、
+サイドバー項目、引き継ぎの表示、未送信の新規下書きとホスト再起動後の再表示を確認してください。
+開発版の接続先と通常の導入先を混在させないでください。
+
 ## 検証
 
 ```bash

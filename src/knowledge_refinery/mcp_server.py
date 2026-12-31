@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import asdict
+from importlib.resources import files
 from pathlib import Path
 from typing import Any
 from typing import Literal
@@ -61,6 +62,7 @@ from knowledge_refinery.vault_ops import VaultContext
 from knowledge_refinery.vault_ops import context_from_vault
 from knowledge_refinery.vault_ops import find_project_root
 from knowledge_refinery.vault_ops import inspect_maintenance_vault
+from knowledge_refinery.vault_ops import inspect_project
 from knowledge_refinery.vault_ops import list_project_metadata
 from knowledge_refinery.vault_ops import read_project_config
 from knowledge_refinery.vault_ops import read_project_metadata
@@ -71,7 +73,14 @@ from knowledge_refinery.vault_ops import update_project_metadata
 from knowledge_refinery.vault_ops import validate_maintenance_context
 
 
+SIDEBAR_URI = "ui://knowledge-refinery/sidebar-v1.html"
+_APP_ONLY = {"ui": {"visibility": ["app"]}}
+_READ_ONLY = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
+
+
 _ARGUMENT_HINTS = {
+    "refinery_open_sidebar": "Launch the sidebar with no arguments.",
+    "refinery_sidebar_project_status": "Use an absolute project_path.",
     "refinery_search_experiences": 'Use terms=["word"] for text search.',
     "refinery_search_memory": 'Use terms=["word"] for text and scopes=["project", "shared"].',
     "refinery_list_issues": "Use project_id, status or tag to filter issues.",
@@ -171,6 +180,41 @@ def _administrative_vault(vault_context: VaultContext | None) -> Path:
     if vault_context is not None:
         validate_maintenance_context(vault, vault_context)
     return vault
+
+
+@mcp.tool(
+    title="Knowledge Refinery",
+    annotations=_READ_ONLY,
+    meta={
+        "ui": {"resourceUri": SIDEBAR_URI, "visibility": ["app"]},
+        "openai/ui": {"entrypoints": [{"type": "global"}]},
+    },
+)
+def refinery_open_sidebar() -> dict[str, str]:
+    """Knowledge Refineryのサイドバーを開きます。"""
+    return {"version": get_version()}
+
+
+@mcp.resource(SIDEBAR_URI, mime_type="text/html;profile=mcp-app")
+def sidebar_html() -> str:
+    """Return the self-contained sidebar installed with this server."""
+    return files("knowledge_refinery").joinpath("data/sidebar/index.html").read_text("utf-8")
+
+
+@mcp.tool(annotations=_READ_ONLY, meta=_APP_ONLY)
+def refinery_sidebar_project_status(project_path: str) -> dict[str, object]:
+    """絶対パスで指定したrepoの連携状態とproject IDをサイドバーに返します。"""
+    project = Path(project_path)
+    if not project.is_absolute():
+        raise ValueError("project_path must be an absolute repository root path")
+    status = inspect_project(project, get_active_vault())
+    return {
+        "ready": status.ready,
+        "enabled": status.enabled,
+        "vault_match": status.vault_match,
+        "project_id": status.project_id,
+        "active_vault_id": status.active_vault_id,
+    }
 
 
 @mcp.tool()

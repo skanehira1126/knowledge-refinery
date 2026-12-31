@@ -50,6 +50,7 @@ async function start() {
     throw Error(
       "接続先の vault を確認できません。CLI で vault の設定を確認してください。",
     );
+  let activeTab: Tab = "handoff";
   const session: Session = {
     navigate,
     verify: async () => {
@@ -60,12 +61,30 @@ async function start() {
           );
         throw Error("接続先が変わりました。");
       }
+      const scope = session.scope;
+      const checking = activeTab;
+      if (checking !== "handoff" && scope?.project_path) {
+        const status = await projectStatus(scope.project_path);
+        if (session.scope !== scope || activeTab !== checking) return;
+        if (
+          !status.ready ||
+          !status.enabled ||
+          !status.vault_match ||
+          status.project_id !== scope.project_id ||
+          status.active_vault_id !== initial.active_vault_id
+        ) {
+          session.scope = undefined;
+          navigate({ tab: activeTab });
+          throw Error("参照元の連携状態が変わりました。");
+        }
+      }
     },
   };
   current = session;
   function navigate(route: Route) {
     if (current !== session) return;
     const { tab } = route;
+    activeTab = tab;
     nav.replaceChildren(
       ...tabs.map(([key, label, path]) => {
         const item = button(label, () => navigate({ tab: key }));

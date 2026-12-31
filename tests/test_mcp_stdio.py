@@ -266,6 +266,10 @@ def test_stdio_server_lists_expected_tools(
             "refinery_get_memory",
             "refinery_get_project_metadata",
             "refinery_info",
+            "refinery_tag_merge_status",
+            "refinery_preview_tag_merge",
+            "refinery_apply_tag_merge",
+            "refinery_undo_tag_merge",
             "refinery_open_sidebar",
             "refinery_sidebar_project_status",
             "refinery_sidebar_tag_inventory",
@@ -324,6 +328,18 @@ def test_stdio_server_lists_expected_tools(
             ),
             "refinery_get_project_metadata": (
                 "repositoryまたはvault contextで指定したproject metadataを取得します。"
+            ),
+            "refinery_tag_merge_status": (
+                "処理中または直近のタグ統合の状態と処理IDを取得します。"
+            ),
+            "refinery_preview_tag_merge": (
+                "中央vaultで同じ分類の末端タグの統合差分と停止理由を確認します。"
+            ),
+            "refinery_apply_tag_merge": (
+                "利用者が確認したタグ統合を、辞書と参照が一致する場合だけ適用します。"
+            ),
+            "refinery_undo_tag_merge": (
+                "指定した直近のタグ統合を戻すか、中断した処理を復旧します。"
             ),
             "refinery_open_sidebar": "Knowledge Refineryのサイドバーを開きます。",
             "refinery_sidebar_tag_inventory": (

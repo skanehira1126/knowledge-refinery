@@ -27,6 +27,10 @@ experience・memoryの検索と記録、タグ定義の更新、issue・handoff�
 | `refinery_update_context` | 配信本文を作成・更新・解除 | repo / vault context |
 | `refinery_browse_knowledge_tags` | 指定した親tagと直下の子を説明・利用件数付きで取得 | repo / vault context |
 | `refinery_search_knowledge_tags` | tag pathと説明を語句検索 | repo / vault context |
+| `refinery_tag_merge_status` | 中断した処理または直近の統合の状態と処理 ID を取得 | アプリ専用・中央 vault |
+| `refinery_preview_tag_merge` | 末端タグの統合差分と停止理由を取得 | アプリ専用・中央 vault |
+| `refinery_apply_tag_merge` | 確認した差分を再照合して統合 | アプリ専用・中央 vault |
+| `refinery_undo_tag_merge` | 直近の統合を取り消すか、中断した処理を復旧 | アプリ専用・中央 vault |
 | `refinery_update_tag_description` | tag説明のrevision付き登録・更新 | repo / vault context |
 | `refinery_search_experiences` | experienceの構造化/全文検索 | repo / vault context |
 | `refinery_get_experience` | experience IDまたは`project-id/experience-id`の本文取得 | repo / vault context |
@@ -181,6 +185,30 @@ browseとsearchは集計範囲全体の住所未確定件数 `unaddressed_count`
 新しいパスは親を先に登録します。既存ツリー配下の追加は、対象の記録が許可されていれば個別の承認は不要です。
 新しい最上位タグは利用者の明示承認後に限り `approve_new_root: true` を渡します。既定値はfalseです。
 `refinery_update_tag_description` は `tag`、`description`、最新の `taxonomy_updated_at` と `taxonomy_schema_version` を返します。
+
+### サイドバーのタグ統合 {#tag-merge}
+
+「タグ管理」で中央 vault を明示して開きます。4つの統合用ツールはいずれも
+`project_path: null` と、`refinery_vault_status` から得た `project_id` 未指定の `vault_context` が必要です。
+パスと vault ID はサーバーが照合します。
+
+1. `refinery_preview_tag_merge` に同じ最上位分類の異なる登録済み末端タグを
+   `source_tag`、`target_tag` として渡します。対象の ID・所属・変更前後のタグを `documents`、
+   アーカイブ済みの参照を `archived`、停止理由を `blockers` に返します。
+   読み取れない記録やアーカイブ済みの統合元参照があれば `confirmation_id` は null です。
+2. 利用者が差分を確認したときだけ、同じ2つのタグと `confirmation_id` を
+   `refinery_apply_tag_merge` に渡します。辞書、両タグの参照集合やファイル内容が変わった場合は再確認します。
+   文書の重複タグを除いて付け替え、統合元への参照が消えたことを確認してから辞書を更新します。
+   適用と取り消しの前後で `refinery_validate` のエラーを比較し、新たなエラーがあれば変更を戻します。
+3. `refinery_tag_merge_status` は `state`（`none` / `interrupted` / `applied` / `undone`）を返します。
+   取り消すときは対象を確認して `operation_id` を `refinery_undo_tag_merge` に渡します。
+   統合直後の辞書と両タグの参照に変更がなければ、辞書定義を先に戻し、元のタグ配列を新しい版として復元します。
+
+復旧用の変更前ファイルと処理状態は vault 直下の `.refinery-tag-merge/` に置きます。
+このディレクトリは通常の検索と Git 追跡から除外し、直近の処理だけを保持します。
+中断した書き込みは画面の「中断した処理を復旧」、または次のナレッジ・辞書書き込み時に戻します。
+後からの編集を検出したときは復旧を中止します。対象ファイルと `pending.json` を退避して差分を確認してください。
+外部エディタや旧版 CLI は書き込みのロックを共有しないため、統合中の同時編集は避けてください。
 
 ### 文書の取得と更新
 

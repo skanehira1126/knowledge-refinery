@@ -1,3 +1,4 @@
+import { mergeEditor, previousMerge } from "./merge";
 import {
   View,
   badge,
@@ -57,18 +58,23 @@ function variants(tags: Tag[]) {
   for (const tag of tags) {
     const parts = tag.tag.split("/");
     if (parts.length === 1) continue;
-    const key =
-      parts[0] + "/" + parts.at(-1)!.replaceAll("-", "").replace(/s$/, "");
+    const key = parts[0] + "/" + parts.at(-1)!.replaceAll("-", "");
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key)!.push(tag);
   }
-  return [...groups.values()]
-    .filter(
-      (group) =>
-        group.length > 1 &&
-        new Set(group.map((t) => t.tag.split("/").at(-1))).size > 1,
-    )
-    .flat();
+  const matches = new Set<Tag>();
+  for (const [key, group] of groups) {
+    const segment = key.split("/")[1];
+    if (new Set(group.map((t) => t.tag.split("/").at(-1))).size > 1)
+      group.forEach((tag) => matches.add(tag));
+    for (let size = 1; size <= 3; size++) {
+      if (segment.length - size < 5 && !(size === 1 && segment.endsWith("s")))
+        continue;
+      const shorter = groups.get(key.slice(0, -size));
+      if (shorter) [...shorter, ...group].forEach((tag) => matches.add(tag));
+    }
+  }
+  return [...matches];
 }
 
 export async function tags(view: View, scope: Scope, route: Route) {
@@ -80,6 +86,16 @@ export async function tags(view: View, scope: Scope, route: Route) {
   const go = (next: Partial<Route>) =>
     view.session.navigate({ tab, all, ...next });
   const choose = (tag?: string) => go({ tag });
+  if (edit && scope.vault_context) {
+    const previous = await previousMerge(view, scope.vault_context);
+    if (previous) {
+      if (previous.interrupted) {
+        view.node.replaceChildren(previous.panel);
+        return;
+      }
+      detail.node.append(previous.panel);
+    }
+  }
   const data = filter
     ? await view.request<Listing>("sidebar_tag_inventory", args)
     : query
@@ -134,7 +150,7 @@ export async function tags(view: View, scope: Scope, route: Route) {
     );
     if (filter === "variants")
       list.append(
-        small("同じ分類内でハイフンや末尾の s が異なる名前を並べています。"),
+        small("同じ分類内でハイフンや語尾の数文字が異なる名前を並べています。"),
       );
   }
   if (data.unaddressed_count || data.skipped_count)
@@ -260,6 +276,16 @@ export async function tags(view: View, scope: Scope, route: Route) {
     el("h3", "", parent.defined ? "説明を編集" : "このパスを登録"),
     editor(view, scope, all, data, "current"),
   );
+  if (parent.defined && !parent.has_children && tag.includes("/")) {
+    if (scope.vault_context)
+      detail.node.append(mergeEditor(view, scope.vault_context, tag));
+    else
+      detail.node.append(
+        small(
+          "タグを統合するには「参照元を変更」から中央 vault を指定してください。",
+        ),
+      );
+  }
   if (parent.defined && tag.split("/").length < 3)
     detail.node.append(
       el(

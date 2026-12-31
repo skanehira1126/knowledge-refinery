@@ -93,6 +93,15 @@ experienceとmemoryの `tags` には、登録済みの `domain/` 配下の住所
 
 [住所と件数の見方](docs/knowledge-model.md#knowledge-tag)・[CLI](docs/cli.md#knowledge-tags)・[MCP](docs/mcp.md#knowledge-tags)
 
+### タグを統合する
+
+サイドバーの「タグ管理」で「参照元を変更」から中央 vault を明示して開き、登録済みの末端タグを選びます。
+「別のタグに統合」で同じ分類内の統合先を選ぶと、変更対象と重複解消の差分を確認できます。
+確認して適用すると、全プロジェクトの試行と原則のタグを更新し、統合元の定義を取り除きます。
+アーカイブ済みの原則が統合元を参照している場合は適用できません。
+直近の1回は、辞書と参照記録がそのままなら同じ画面で取り消せます。
+[適用条件と復旧の仕組み](docs/mcp.md#tag-merge)
+
 ## 課題を管理する
 
 「Knowledge Refineryにこの課題を記録して」「project exampleの進行中issueを一覧して」のように

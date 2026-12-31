@@ -29,7 +29,7 @@ MCPには、この一時設定は反映されません。pytestではテスト�
 
 ## Sidebar App を開発する
 
-`ui/sidebar` の TypeScript と CSS が編集元です。リポジトリのルートで `uv sync --extra dev --extra docs` を実行してから次を実行します。
+`ui/sidebar` の TypeScript と CSS が編集元です。開発には Node.js 24 と npm を使います。リポジトリのルートで `uv sync --extra dev --extra docs` を実行してから次を実行します。
 
 ```bash
 cd ui/sidebar

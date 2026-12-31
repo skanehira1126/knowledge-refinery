@@ -13,9 +13,10 @@ import yaml
 
 from knowledge_refinery.storage_ops import atomic_write_text
 from knowledge_refinery.storage_ops import interprocess_lock
+from knowledge_refinery.tag_transaction import TAG_TAXONOMY as TAG_TAXONOMY
+from knowledge_refinery.tag_transaction import knowledge_lock
 
 
-TAG_TAXONOMY = "knowledge-tags.yaml"
 TAG_TAXONOMY_SCHEMA_VERSION = 2
 DEFAULT_TAG_DESCRIPTIONS = {
     "domain": "対象となる業務・知識領域",
@@ -113,7 +114,7 @@ def _write_taxonomy(path: Path, descriptions: dict[str, str], version: int) -> T
 def initialize_taxonomy(vault: Path) -> bool:
     """Seed the five trees once. Even forced vault setup preserves existing definitions."""
     path = vault / TAG_TAXONOMY
-    with interprocess_lock(path):
+    with interprocess_lock(path), knowledge_lock(vault):
         if path.exists():
             return False
         _write_taxonomy(path, dict(DEFAULT_TAG_DESCRIPTIONS), TAG_TAXONOMY_SCHEMA_VERSION)
@@ -203,7 +204,7 @@ def update_tag_description(
     if not description.strip():
         raise ValueError("tag description must not be empty")
     path = vault / TAG_TAXONOMY
-    with interprocess_lock(path):
+    with interprocess_lock(path), knowledge_lock(vault):
         current = read_tag_taxonomy(vault)
         _check_revision(current, expected_updated_at)
         parent = parent_tag_of(tag)

@@ -122,6 +122,9 @@ export async function handoffs(view: View, project = "", archived = false) {
             if (
               current.header.status !== "active" ||
               current.header.updated_at !== h.updated_at ||
+              current.header.goal !== h.goal ||
+              current.header.title !== h.title ||
+              current.header.done_when !== h.done_when ||
               current.body !== snapshot.body
             ) {
               request.replaceChildren(

@@ -87,7 +87,7 @@ export function search(
   field.type = "search";
   field.ariaLabel = placeholder;
   const box = form("検索", () => run(field.value.trim()), field);
-  box.lastElementChild!.remove();
+  box.lastElementChild!.classList.add("search-error");
   box.className = "search";
   return box;
 }
@@ -196,10 +196,12 @@ export class View {
       await this.session.verify();
       if (!panel.isConnected) return;
       const content = stack();
+      content.hidden = true;
       panel.append(content);
       await render(new View(content, this.session));
       await this.session.verify();
       panel.firstElementChild?.remove();
+      content.hidden = false;
     } catch (error) {
       panel.replaceChildren(
         errorMessage(error),

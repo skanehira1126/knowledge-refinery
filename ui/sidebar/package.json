@@ -5,7 +5,7 @@
   "scripts": {
     "build": "tsc --noEmit && node build.mjs",
     "check": "tsc --noEmit && node build.mjs --check",
-    "test": "npm run check && node --test test/*.test.mjs"
+    "test": "npm run check && node --test --test-timeout=60000 test/*.test.mjs"
   },
   "devDependencies": {
     "@modelcontextprotocol/ext-apps": "1.7.5",

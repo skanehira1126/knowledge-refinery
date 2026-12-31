@@ -49,6 +49,13 @@ shared repo access check.
   missing parents, unregistered paths and records without a unique domain address. Upgrade a
   v1 dictionary only within an authorized repair. Keep document repairs within the requested scope.
 
+For a vault-wide leaf-tag merge, direct the user to the sidebar's tag management view.
+The app obtains `refinery_preview_tag_merge` and uses `refinery_apply_tag_merge` only after
+the user confirms the displayed changes. It pairs `refinery_tag_merge_status` with
+`refinery_undo_tag_merge` for an explicit undo or recovery. These tools are app-only.
+Never infer consent to merge from a spelling similarity or reproduce a merge with individual
+document updates. Report blocked or stale proposals for review.
+
 ## Repair and finish
 
 Apply authorized factual metadata or taxonomy fixes with the current revision and read them back.

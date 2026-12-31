@@ -39,6 +39,7 @@ from knowledge_refinery.mcp_server import refinery_search_knowledge_tags
 from knowledge_refinery.mcp_server import refinery_search_memory
 from knowledge_refinery.mcp_server import refinery_sidebar_project_status
 from knowledge_refinery.mcp_server import refinery_sidebar_tag_inventory
+from knowledge_refinery.mcp_server import refinery_tag_merge_status
 from knowledge_refinery.mcp_server import refinery_update_context
 from knowledge_refinery.mcp_server import refinery_update_project_metadata
 from knowledge_refinery.mcp_server import refinery_update_tag_description
@@ -89,6 +90,21 @@ def test_sidebar_project_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     with pytest.raises(ValueError, match="disabled"):
         refinery_sidebar_tag_inventory(str(project), all_projects=True)
     assert not refinery_sidebar_project_status(str(project))["ready"]
+
+
+def test_sidebar_merge_contract(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Only the UI can discover maintenance actions as app tools, with closed schemas."""
+    vault = configured_mcp(tmp_path, monkeypatch)
+    context = VaultContext(str(vault), str(read_vault_id(vault)))
+    assert refinery_tag_merge_status(None, context) == {"state": "none"}
+    tools = {tool.name: tool for tool in anyio.run(mcp.list_tools)}
+    for name in ("tag_merge_status", "preview_tag_merge", "apply_tag_merge", "undo_tag_merge"):
+        tool = tools[f"refinery_{name}"]
+        assert tool.meta == {"ui": {"visibility": ["app"]}}
+        assert tool.inputSchema["additionalProperties"] is False
+        assert {"vault_context", "project_path"} <= set(tool.inputSchema["required"])
+        if name in ("tag_merge_status", "preview_tag_merge"):
+            assert tool.annotations and tool.annotations.readOnlyHint
 
 
 def test_issue_mcp_reads_share_cli_filters_history_and_revision(

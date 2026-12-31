@@ -352,3 +352,77 @@ test("通信の再試行と参照元変更後の遅延応答を分離する", as
   await ui.getByText("移行試行").waitFor();
   assert.equal(await ui.getByText("beta/trial", { exact: true }).count(), 0);
 });
+
+test("照合した中央 vault で差分を承認し、再起動後に元に戻す", async (t) => {
+  const fx = await fixture(t);
+  await seed(fx);
+  async function maintenance() {
+    const app = await fx.open({ width: 390, theme: "dark" });
+    const { ui, click } = app;
+    await click("タグ管理");
+    await ui.getByText("中央 vault を指定してタグを保守する").click();
+    await ui.getByLabel("保守する vault").fill(fx.vault);
+    await click("中央 vault を照合");
+    return app;
+  }
+  const { ui, click } = await maintenance();
+  await ui.getByLabel("棚卸し").selectOption("variants");
+  await ui.getByText("tech/postgresql", { exact: true }).waitFor();
+  await ui.getByText("tech/postgres", { exact: true }).click();
+  await click("別のタグに統合");
+  await ui.getByLabel("統合先").selectOption("tech/postgresql");
+  await click("統合の影響を確認");
+  await ui.getByText("変更 2 件 · 付け替え 1 件 · 重複解消 1 件").waitFor();
+  assert.ok(!fx.calls.includes("refinery_apply_tag_merge"));
+  await ui.getByLabel(/全プロジェクトの上記/).check();
+  await click("統合を適用");
+  await ui.getByText(/統合しました。 検証エラー 0 件/).waitFor();
+  assert.equal(
+    fx.calls.filter((c) => c === "refinery_apply_tag_merge").length,
+    1,
+  );
+  const reopened = await maintenance();
+  await reopened.ui.getByText("直近のタグ統合を元に戻す").click();
+  await reopened.ui.getByLabel("この統合を取り消す").check();
+  await reopened.click("元に戻す");
+  await reopened.ui.getByText(/統合前のタグと定義に戻しました/).waitFor();
+  await reopened.ui
+    .getByRole("heading", { name: "tech/postgres", exact: true })
+    .waitFor();
+});
+
+test("最上位タグの承認を再確認し、狭い幅でも長いタグを表示する", async (t) => {
+  const fx = await fixture(t);
+  let changed = false;
+  const app = await fx.open({
+    width: 338,
+    intercept: async ({ name }) => {
+      if (changed && name === "refinery_info")
+        return { structuredContent: { active_vault_id: "other" }, content: [] };
+    },
+  });
+  const { ui, click } = app;
+  await repo(app, fx.repos[0], "タグ管理");
+  await ui.getByText("最上位タグを追加", { exact: true }).click();
+  const segment = ui.getByLabel("最上位タグ名");
+  await segment.fill("new");
+  await ui.getByLabel("説明", { exact: true }).fill("新しい分類");
+  const approve = ui.getByLabel(/追加することを承認/);
+  await approve.check();
+  const long = "tag-" + "example-".repeat(12) + "end";
+  await segment.fill(long);
+  assert.equal(await approve.isChecked(), false);
+  await click("タグを登録");
+  await ui.getByRole("alert").waitFor();
+  assert.ok(!fx.calls.includes("refinery_update_tag_description"));
+  await approve.check();
+  await click("タグを登録");
+  await ui.getByRole("heading", { name: long }).waitFor();
+  assert.ok(
+    await ui.locator("html").evaluate((e) => e.scrollWidth <= e.clientWidth),
+  );
+  changed = true;
+  await click("原則と根拠");
+  await ui.getByText(/接続先の vault が変わりました/).waitFor();
+  assert.equal(await ui.getByText(long).count(), 0);
+});

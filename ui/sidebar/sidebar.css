@@ -1,3 +1,6 @@
+[hidden] {
+  display: none !important;
+}
 :root {
   color-scheme: light dark;
   --paper: light-dark(#fff, #202223);
@@ -337,4 +340,17 @@ summary {
   nav {
     grid-template-columns: 1fr;
   }
+}
+
+.search {
+  flex-wrap: wrap;
+}
+.search input[type="search"] {
+  flex: 1;
+}
+.search-error:empty {
+  display: none;
+}
+.search-error:not(:empty) {
+  flex-basis: 100%;
 }

@@ -44,6 +44,25 @@ const kind = (e: Reference) =>
     : e.project_id
       ? "プロジェクト原則"
       : "共有原則";
+const labels: Record<string, string> = {
+  active: "有効",
+  archived: "アーカイブ済み",
+  completed: "完了",
+  inconclusive: "結論保留",
+  abandoned: "中止",
+  superseded: "後続あり",
+  high: "高",
+  medium: "中",
+  low: "低",
+  type: "種類",
+  path: "パス",
+  git_state: "Git 状態",
+  retention: "保持方法",
+  url: "URL",
+  commit: "コミット",
+  description: "説明",
+};
+const localized = (key: string) => labels[key] ?? key;
 const terms = (query: string | undefined) =>
   query?.trim() ? query.trim().split(/\s+/) : [];
 
@@ -132,7 +151,7 @@ export async function knowledge(view: View, scope: Scope, route: Route) {
         el(
           "div",
           "stack tight",
-          small(kind(e) + " · " + (e.project_id ?? "共有")),
+          small(e.project_id ? kind(e) + " · " + e.project_id : kind(e)),
           el("strong", "", e.title),
           small(e.summary),
           small(date(e.updated_at)),
@@ -174,8 +193,8 @@ export async function knowledge(view: View, scope: Scope, route: Route) {
         el("h1", "", h.title),
         small(
           [
-            h.status ?? "active",
-            "確信度 " + (h.confidence ?? "未設定"),
+            localized(h.status ?? "active"),
+            "確信度 " + localized(h.confidence ?? "未設定"),
             date(h.updated_at) + " 更新",
           ].join(" · "),
         ),
@@ -216,7 +235,7 @@ export async function knowledge(view: View, scope: Scope, route: Route) {
               "div",
               "box stack tight",
               ...Object.entries(evidence).map(([k, value]) =>
-                row(small(k), String(value)),
+                row(small(localized(k)), String(value)),
               ),
             ),
           );

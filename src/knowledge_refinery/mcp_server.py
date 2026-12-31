@@ -47,6 +47,10 @@ from knowledge_refinery.handoff_ops import validate_handoffs_at
 from knowledge_refinery.issue_ops import IssueStatus
 from knowledge_refinery.issue_ops import get_issue
 from knowledge_refinery.issue_ops import list_issue_summaries
+from knowledge_refinery.tag_merge import apply_tag_merge
+from knowledge_refinery.tag_merge import preview_tag_merge
+from knowledge_refinery.tag_merge import tag_merge_status
+from knowledge_refinery.tag_merge import undo_tag_merge
 from knowledge_refinery.tag_ops import TAG_TAXONOMY
 from knowledge_refinery.tag_ops import TAG_TAXONOMY_SCHEMA_VERSION
 from knowledge_refinery.tag_ops import TagBrowseResult
@@ -80,6 +84,10 @@ _READ_ONLY = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
 
 
 _ARGUMENT_HINTS = {
+    "refinery_tag_merge_status": "Use project_path: null and a vault-wide maintenance context.",
+    "refinery_preview_tag_merge": "Use project_path: null and a vault-wide maintenance context.",
+    "refinery_apply_tag_merge": "Use project_path: null and a vault-wide maintenance context.",
+    "refinery_undo_tag_merge": "Use project_path: null and a vault-wide maintenance context.",
     "refinery_open_sidebar": "Launch the sidebar with no arguments.",
     "refinery_sidebar_tag_inventory": "Use all_projects to select the vault-wide scope.",
     "refinery_sidebar_project_status": "Use an absolute project_path.",
@@ -219,7 +227,7 @@ def refinery_sidebar_project_status(project_path: str) -> dict[str, object]:
     }
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY)
 def refinery_vault_status(vault_path: str) -> dict[str, object]:
     """開いたvaultの絶対パスをactive vaultと照合し、保守用contextを返します。"""
     context = inspect_maintenance_vault(Path(vault_path), get_active_vault())
@@ -260,14 +268,14 @@ def refinery_get_issue(issue_id: str) -> dict[str, object]:
     return dict(get_issue(get_active_vault(), issue_id))
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY)
 def refinery_list_projects(vault_context: VaultContext | None = None) -> list[dict[str, object]]:
     """active vaultに登録されたprojectの識別・検索用metadataを一覧取得します。"""
     vault = _administrative_vault(vault_context)
     return [metadata.as_dict() for metadata in list_project_metadata(vault)]
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY)
 def refinery_get_project_metadata(
     project_path: str | None, vault_context: VaultContext | None = None
 ) -> dict[str, object]:
@@ -363,7 +371,7 @@ def refinery_update_context(
     )
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY)
 def refinery_info() -> dict[str, object]:
     """MCP packageと文書schemaのversionを返し、CLIとのずれを確認できるようにします。"""
     try:
@@ -380,7 +388,7 @@ def refinery_info() -> dict[str, object]:
     }
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY)
 def refinery_browse_knowledge_tags(
     project_path: str | None,
     parent_tag: str | None = None,
@@ -398,7 +406,7 @@ def refinery_browse_knowledge_tags(
     )
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY)
 def refinery_search_knowledge_tags(
     project_path: str | None,
     terms: list[str],
@@ -428,6 +436,66 @@ def refinery_sidebar_tag_inventory(
     return inventory_knowledge_tags(vault, project_id, all_projects=all_projects)
 
 
+def _merge_vault(project_path: str | None, context: VaultContext) -> Path:
+    """Require a verified vault-wide context; repository and project scopes are invalid."""
+    if project_path is not None or context.project_id is not None:
+        raise ValueError("Tag merge requires vault-wide maintenance")
+    return _administrative_vault(context)
+
+
+@mcp.tool(annotations=_READ_ONLY, meta=_APP_ONLY)
+def refinery_tag_merge_status(
+    project_path: str | None, vault_context: VaultContext
+) -> dict[str, object]:
+    """処理中または直近のタグ統合の状態と処理IDを取得します。"""
+    return tag_merge_status(_merge_vault(project_path, vault_context))
+
+
+@mcp.tool(annotations=_READ_ONLY, meta=_APP_ONLY)
+def refinery_preview_tag_merge(
+    project_path: str | None,
+    vault_context: VaultContext,
+    source_tag: str,
+    target_tag: str,
+) -> dict[str, object]:
+    """中央vaultで同じ分類の末端タグの統合差分と停止理由を確認します。"""
+    vault = _merge_vault(project_path, vault_context)
+    return preview_tag_merge(vault, vault_context, source_tag, target_tag)
+
+
+@mcp.tool(meta=_APP_ONLY)
+def refinery_apply_tag_merge(
+    project_path: str | None,
+    vault_context: VaultContext,
+    source_tag: str,
+    target_tag: str,
+    confirmation_id: str,
+) -> dict[str, object]:
+    """利用者が確認したタグ統合を、辞書と参照が一致する場合だけ適用します。"""
+    vault = _merge_vault(project_path, vault_context)
+    return apply_tag_merge(
+        vault,
+        vault_context,
+        source_tag,
+        target_tag,
+        confirmation_id,
+        lambda: refinery_validate(vault_context),
+    )
+
+
+@mcp.tool(meta=_APP_ONLY)
+def refinery_undo_tag_merge(
+    project_path: str | None,
+    vault_context: VaultContext,
+    operation_id: str,
+) -> dict[str, object]:
+    """指定した直近のタグ統合を戻すか、中断した処理を復旧します。"""
+    vault = _merge_vault(project_path, vault_context)
+    return undo_tag_merge(
+        vault, vault_context, operation_id, lambda: refinery_validate(vault_context)
+    )
+
+
 @mcp.tool()
 def refinery_update_tag_description(
     project_path: str | None,
@@ -455,7 +523,7 @@ def refinery_update_tag_description(
     }
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY)
 def refinery_search_experiences(
     project_path: str | None,
     terms: list[str] | None = None,
@@ -498,7 +566,7 @@ def refinery_search_experiences(
     return [_entry(entry, vault) for entry in entries]
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY)
 def refinery_get_experience(
     project_path: str | None, source: str, vault_context: VaultContext | None = None
 ) -> dict[str, object]:
@@ -564,7 +632,7 @@ def refinery_record_experience(
     }
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY)
 def refinery_search_memory(
     project_path: str | None,
     terms: list[str] | None = None,
@@ -601,7 +669,7 @@ def refinery_search_memory(
     return [_entry(entry, vault) for entry in entries]
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY)
 def refinery_get_memory(
     project_path: str | None,
     memory_id: str,
@@ -719,7 +787,7 @@ def refinery_create_handoff(
     ).as_dict(vault)
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY)
 def refinery_list_handoffs(
     project_id: str | None = None,
     include_archived: bool = False,
@@ -743,7 +811,7 @@ def refinery_list_handoffs(
     ]
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY)
 def refinery_get_handoff(project_id: str, handoff_id: str) -> dict[str, object]:
     """active vaultからproject_idとhandoff_idで取得します。ローカルrepoは不要です。
 

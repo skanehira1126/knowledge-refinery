@@ -6,7 +6,7 @@ metadata、repoとactive vaultの`vault_id`一致を検証します。
 
 experienceとmemoryの検索語は `terms: ["語"]` で指定します。memoryのscopeは
 `scopes: ["project", "shared"]` で選べます。条件を省略すると対象範囲の一覧を返します。
-experience・memoryの検索と記録、タグ定義の更新、handoffの一覧では、未定義の引数はエラーになります。
+experience・memoryの検索と記録、タグ定義の更新、handoffの一覧、指示履歴の全操作では、未定義の引数はエラーになります。
 記録時のタグは `tags: ["domain/ml", "task/review"]`、handoff一覧の対象は `project_id` で指定します。
 
 | Tool | 用途 | repo gate |
@@ -37,12 +37,20 @@ experience・memoryの検索と記録、タグ定義の更新、handoffの一覧
 | `refinery_get_memory` | scopeとIDを指定したmemory本文取得 | repo / vault context |
 | `refinery_record_memory` | project/shared memoryの作成・revision付き更新 | repo / vault context |
 | `refinery_archive_memory` | 確認済みのmemoryを理由・任意の後継参照とともにアーカイブ | repo / vault context |
+| `refinery_list_instruction_targets` | 現役・廃止済みの対象を旧名や相対パスを含めて検索 | repo / project指定のvault context |
+| `refinery_get_instruction_policy` | 対象と親の方針を出典別に取得 | 同上 |
+| `refinery_search_instruction_history` | 変更理由を対象と検索語で絞り込む | 同上 |
+| `refinery_get_instruction_change` | 変更IDから詳細または統合後の要約を取得 | 同上 |
+| `refinery_record_instruction_change` | 対象の登録・方針更新・変更理由の保存 | 同上 |
+| `refinery_review_instructions` | 保存済みの指示の検査と統合候補の集計 | 同上 |
+| `refinery_compact_instruction_history` | 指定した履歴を要約し元IDを維持 | 同上 |
+| `refinery_retire_instruction_target` | 廃止理由の保存と専用履歴の整理 | 同上 |
 | `refinery_create_handoff` | 引き継ぎsnapshotの作成と旧版のアーカイブ | `project_path` |
 | `refinery_list_handoffs` | 全projectまたは指定projectの引き継ぎmetadata一覧 | vault参照（任意の`project_id`） |
 | `refinery_get_handoff` | project IDと引き継ぎIDによる取得 | vault参照（`project_id`） |
 | `refinery_archive_handoff` | revisionを指定した引き継ぎのアーカイブ | `project_path` |
 | `refinery_delete_handoff` | revisionを指定したarchived引き継ぎ1件の削除 | `project_path` |
-| `refinery_validate` | active vaultのYAMLとprovenance検証 | 管理tool |
+| `refinery_validate` | active vaultのYAML、provenance、指示履歴の参照と中断状態を検証 | 管理tool |
 
 ## サイドバーの接続
 
@@ -87,7 +95,7 @@ vaultの棚卸し・横断参照・修復では、vaultをprojectとして登録
 | experience / memory検索 | `project_ids`、`all_projects: true`、またはcontext内の`project_id`。sharedのみなら`scopes: [shared]` |
 | experience取得 | `source: project-id/experience-id`。contextにproject IDがあれば非修飾IDも可 |
 | memory取得 | `scope`と`memory_id`。projectなら`project_id`またはcontext内のID、sharedならtoolの`project_id`は省略 |
-| project metadata取得・更新、hook本文の一覧・取得・更新、experience保存、project memory保存 | context内の`project_id`が必須。登録済みmetadataを検証 |
+| 指示履歴の全操作、project metadata取得・更新、hook本文の一覧・取得・更新、experience保存、project memory保存 | context内の`project_id`が必須。登録済みmetadataを検証 |
 | shared memory保存 | `shared: true`。context内のproject IDは不要 |
 | memoryのアーカイブ | 旧memoryの保存と同じscopeを指定。projectならcontext内の`project_id`、sharedなら`shared: true` |
 | tag参照・検索 | context内の`project_id`または`all_projects: true` |
@@ -106,8 +114,42 @@ refinery_get_memory(project_path=null, vault_context=CONTEXT, memory_id="princip
 このcontextは対象識別であり、ユーザー承認やOSのアクセス権を表すtokenではありません。
 中央に保存済みの資料は、元repoが無効化・移動していても管理できます。repoの設定やopt-outは
 変更せず、通常repoからの検索・記録が拒否された際の自動フォールバックには使いません。
-shared memoryの新規作成・昇格とknowledgeの削除には承認が必要です。既存memoryの改訂・アーカイブでは根拠と現在のrevisionを確認します。
+shared memoryの新規作成・昇格とexperience・memoryの削除には承認が必要です。既存memoryの改訂・アーカイブでは根拠と現在のrevisionを確認します。
 Knowledge削除toolは追加せず、handoffの作成・整理もrepo-scopedのままです。
+
+## LLM向けファイルの方針と履歴 {#instructions}
+
+`refinery_info` は `instruction_schema_version: 1` を返します。全8ツールが1 projectを扱います。利用repoでは `project_path` に絶対パスを渡します。明示的な中央保守では `project_path: null` と検証済みの `vault_context` に選択した `project_id` が必要です。中央で複数projectを確認するときは1件ずつ呼びます。
+
+`refinery_list_instruction_targets` と `refinery_search_instruction_history` は `target_id`、`skill_name`、`file_name`（末尾名）、`file_path`（相対パス）の完全一致で絞り込みます。複数の条件は同じファイルに適用します。履歴は `terms` のすべての語を含むものを新しい順に返します。改名をまたぐ全履歴は検索したIDで辿れます。`refinery_get_instruction_policy` に `target_id` を渡すと、`policies` に固有方針と親の方針が出典付きで並びます。`refinery_get_instruction_change` に `change_id` を渡すと、統合済みでも `requested_id` と現在の `change_id` を確認できます。
+
+`refinery_record_instruction_change` の初回入力例です。
+
+```json
+{
+  "project_path": "/work/example",
+  "expected_revision": 0,
+  "change_id": "approve-publication",
+  "targets": [
+    {"target_id": "review", "skill_name": "review", "path": "skills/review/SKILL.md"},
+    {"target_id": "publish", "skill_name": "publish", "path": "skills/publish/SKILL.md"}
+  ],
+  "change": "レビューと公開で承認条件をそろえた",
+  "reason": "承認範囲を超える公開を防ぐため",
+  "policies": {"publish": "承認済みの対象だけを公開する"}
+}
+```
+
+- 各編集に `target_id` と `path` が必要です。`skill_name` はfrontmatterの値を使います。任意の `kind`、`name`、`parent_id`、`content_hash` を指定できます。親IDの省略は保持、nullは解除です。移動は `previous_path`、一部ファイルの除外は `removed: true` を使い、最終パスの削除は廃止操作で扱います。
+- `policies` は変更対象IDから新しい方針全文への対応です。省略した方針は維持します。`evidence`、`expected_behavior`、`result`、`related_changes`、`protected` は任意です。後日の評価は別IDで元の判断に関連付けます。
+- 戻り値の `target_ids`、`change_id`、`revision` を確認して読み戻します。同じIDと内容での再送は重複しません。更新時の `expected_revision` が古ければ現状と照合し直します。
+
+`refinery_review_instructions` は登録パスの実体に触れず、`errors`、正常時の `revision` と対象ごとの `count`、`characters`、`candidate_ids` を返します。`refinery_validate` はvault全体で形式と参照関係も検査します。
+
+- `refinery_compact_instruction_history` に `target_id`、候補の `change_ids`（2件以上）、新しい `summary_id`、経緯と例外を含む `summary`、`expected_revision` を渡します。
+- `refinery_retire_instruction_target` に `target_id`、`reason`、一意の `operation_id`、`expected_revision`、任意の後継 `replaced_by` を渡します。依存する子があれば先に親との関係を見直します。`kept_history` は残った共有・参照中の履歴です。
+
+両操作とも、復元を確認できればその場で原文を取り除きます。監査だけのときは呼びません。`status: approval_required` では未変更です。`affected` と `unrecoverable` を提示し、その範囲を利用者が明示承認した場合だけ、同じ引数に返された `approval_token` を追加して再実行します。トークンは確認対象を照合する値です。利用者の承認はSkillが確認します。[保存形式と復旧](schema.md#instructions)
 
 ## hook本文を更新する {#hook-context}
 

@@ -880,6 +880,7 @@ Open this vault directly and use the Plugin's refinery-maintenance skill for kno
 - `projects/<project_id>/experiences`: integrated attempt and outcome records
 - `projects/<project_id>/memory`: reusable project-specific principles
 - `projects/<project_id>/context/<target>.md`: optional Markdown for a specific Codex hook
+- `projects/<project_id>/instructions`: LLM file policy, change history and retirement reasons
 - `shared/memory`: principles supported across projects
 - `knowledge-tags.yaml`: shared address and auxiliary tag trees for knowledge documents
 """
@@ -910,6 +911,9 @@ def _vault_agents() -> str:
 - Revise existing project and shared memories as the evidence changes. Archive with a reason
   when the premise disappears or a successor covers the full scope. Verify the saved record.
 - Obtain explicit approval for shared-memory creation or promotion and for knowledge deletion.
+- For LLM file history use refinery-instructions with one selected project. Inspect only saved
+  records from the vault. Only confirmed retirements and authorized history compactions may
+  remove originals automatically when MCP verifies recovery from vault Git.
 - If an instruction blocks an action, link its file, quote the requirement briefly, and explain
   its application without treating an interpretation as a written rule.
 """
@@ -923,6 +927,9 @@ def _project_store_agents(project_id: str) -> str:
 - Experience `evidence` entries store reference metadata only; do not copy source files or secrets.
 - `memory/` stores reusable principles supported by experiences.
 - `context/` stores hook-specific Markdown that agents maintain with `refinery_update_context`.
+- `instructions/` stores LLM file policies and decisions in active.yaml and retirement reasons
+  in retired.yaml. Use refinery-instructions. Require explicit approval to remove originals
+  unless MCP verifies vault Git recovery during confirmed retirement or authorized compaction.
 - `handoffs/` stores task snapshots for explicitly requested handoffs, outside knowledge search.
 - Normally require two repeated or complementary experiences for project memory. One source
   requires an explicit user request, narrow scope, stated unverified limits, and confidence

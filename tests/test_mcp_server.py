@@ -13,6 +13,7 @@ from knowledge_refinery import experience_ops
 from knowledge_refinery.cli import main
 from knowledge_refinery.config_ops import set_active_vault
 from knowledge_refinery.front_matter import render_front_matter
+from knowledge_refinery.instruction_schema import TargetEdit
 from knowledge_refinery.mcp_server import mcp
 from knowledge_refinery.mcp_server import refinery_archive_handoff
 from knowledge_refinery.mcp_server import refinery_archive_memory
@@ -23,15 +24,20 @@ from knowledge_refinery.mcp_server import refinery_deliver_context
 from knowledge_refinery.mcp_server import refinery_get_context
 from knowledge_refinery.mcp_server import refinery_get_experience
 from knowledge_refinery.mcp_server import refinery_get_handoff
+from knowledge_refinery.mcp_server import refinery_get_instruction_change
 from knowledge_refinery.mcp_server import refinery_get_memory
 from knowledge_refinery.mcp_server import refinery_get_project_metadata
 from knowledge_refinery.mcp_server import refinery_info
 from knowledge_refinery.mcp_server import refinery_list_contexts
 from knowledge_refinery.mcp_server import refinery_list_handoffs
+from knowledge_refinery.mcp_server import refinery_list_instruction_targets
 from knowledge_refinery.mcp_server import refinery_list_projects
 from knowledge_refinery.mcp_server import refinery_record_experience
+from knowledge_refinery.mcp_server import refinery_record_instruction_change
 from knowledge_refinery.mcp_server import refinery_record_memory
+from knowledge_refinery.mcp_server import refinery_review_instructions
 from knowledge_refinery.mcp_server import refinery_search_experiences
+from knowledge_refinery.mcp_server import refinery_search_instruction_history
 from knowledge_refinery.mcp_server import refinery_search_knowledge_tags
 from knowledge_refinery.mcp_server import refinery_search_memory
 from knowledge_refinery.mcp_server import refinery_sidebar_project_status
@@ -249,6 +255,7 @@ def test_local_mcp_records_searches_and_validates(
         "project_metadata_schema_version": 1,
         "tag_taxonomy_schema_version": 2,
         "handoff_schema_version": 1,
+        "instruction_schema_version": 1,
         "active_vault_id": read_vault_id(vault),
     }
     assert recorded["experience_id"] == "boruta-trial"
@@ -1619,3 +1626,66 @@ def test_incomplete_v2_tree_blocks_writes_without_hiding_documents(
     assert refinery_search_experiences(project)[0]["address"] is None
     with pytest.raises(ValueError, match="Missing parent tags"):
         refinery_record_memory(project, "Rule", "Summary", ["trial"], tags=["domain/test"])
+
+
+@pytest.mark.parametrize("gate", ["disabled", "mismatch", "metadata", "link"])
+def test_instruction_tools_require_verified_project(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, gate: str
+) -> None:
+    """Reject opt-out, mismatched vaults and missing registration for both reads and writes."""
+    vault = configured_mcp(tmp_path, monkeypatch)
+    project = tmp_path / "pybr"
+    if gate == "disabled":
+        disable_project(project)
+    elif gate == "mismatch":
+        other = tmp_path / "other-vault"
+        init_vault(other)
+        set_active_vault(other)
+    elif gate == "link":
+        (project / ".refinery").symlink_to(tmp_path)
+    else:
+        (vault / "projects/pybr/project.yaml").write_text("bad: true")
+    with pytest.raises(ValueError):
+        refinery_review_instructions(str(project))
+    with pytest.raises(ValueError):
+        refinery_record_instruction_change(
+            str(project),
+            "update",
+            [TargetEdit(target_id="agent", path="AGENTS.md")],
+            "change",
+            "reason",
+            0,
+        )
+    assert not (vault / "projects/pybr/instructions").exists()
+
+
+def test_instruction_vault_context_and_validation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify one selected project, independent search, and vault-only inspection."""
+    vault = configured_mcp(tmp_path, monkeypatch)
+    project = str(tmp_path / "pybr")
+    context = VaultContext(str(vault), str(read_vault_id(vault)))
+    scoped = replace(context, project_id="pybr")
+    with pytest.raises(ValueError, match="absolute"):
+        refinery_review_instructions("pybr")
+    with pytest.raises(ValueError, match="project_id"):
+        refinery_list_instruction_targets(None, vault_context=context)
+    with pytest.raises(ValueError, match="together"):
+        refinery_list_instruction_targets(project, vault_context=scoped)
+    with pytest.raises(ValueError, match="vault_id"):
+        refinery_review_instructions(None, replace(scoped, vault_id="stale"))
+    edit = TargetEdit(target_id="rules", path="AGENTS.md")
+    refinery_record_instruction_change(project, "policy", [edit], "new", "reason", 0)
+    assert not refinery_search_memory(project)
+    assert not refinery_search_experiences(project)
+    assert refinery_search_instruction_history(project, terms=["reason"])["history"]
+    assert refinery_validate() == {"valid": True, "checked": 3, "errors": []}
+    (tmp_path / "pybr").rename(tmp_path / "unavailable")
+    assert refinery_review_instructions(None, scoped)["errors"] == []
+    assert refinery_get_instruction_change(None, "policy", scoped)["reason"] == "reason"
+    path = vault / "projects/pybr/instructions/active.yaml"
+    path.write_text(path.read_text().replace("schema_version: 1", "schema_version: 2"))
+    result = refinery_validate(context)
+    assert not result["valid"] and str(path.relative_to(vault)) in str(result["errors"])
+    assert refinery_review_instructions(None, scoped)["errors"]

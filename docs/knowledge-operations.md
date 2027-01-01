@@ -24,7 +24,9 @@
 | 既存のproject・shared memoryの改訂・統合・アーカイブ | エージェントが判断して反映 | 現在revision、反例、今も成立する条件、後継または取り下げの理由 |
 | 既存ツリー配下のタグ登録 | 記録または修復を行うエージェント | 既存タグとの重複、親の登録、説明、現在revision |
 | 最上位タグの追加 | 利用者が明示承認 | 名称、意味、vault全体への影響 |
-| 文書の削除 | 利用者が明示承認 | Git履歴と参照元の確認 |
+| 指示対象の登録・方針更新 | エージェント | 作業で確認した変更と意図、現在の版。確認できた方針のみ更新 |
+| 指示対象の廃止・履歴統合 | エージェントが根拠を確認 | vault Gitで原文を復元できない場合は対象と影響への明示承認 |
+| experience・memory文書の削除 | 利用者が明示承認 | Git履歴と参照元の確認 |
 | vaultのcommit・push・backup | vault管理者 | diff、機密情報、remote状態 |
 
 自動処理やエージェントは、validationエラーの修復を理由に文書を黙って削除しません。
@@ -155,15 +157,22 @@ Git commit・pushは利用者が選んだvault運用の範囲で実施します�
 
 1. `refinery-maintenance` Skillで `refinery_validate` を実行する。
 2. project metadataが現在の名前、概要、検索用tag、主要技術を表しているか確認する。
-3. 修復も依頼されている場合、許可されたvalidationエラーをpath単位で修復して再validationする。
-4. vault Gitのstatusとdiffを確認する。
-5. 意図の明確な単位でcommitし、利用しているremoteへpushする。
+3. [指示の履歴](skills/refinery-instructions.md)をproject別に検査する。中央vaultでは保存情報だけを扱う。利用repoでは外部編集、移動、消失、未登録、比較不能を区別する。
+4. 修復も依頼されている場合、許可されたvalidationエラーをpath単位で修復して再validationする。
+5. vault Gitのstatusとdiffを確認する。
+6. Git操作も依頼された場合は、意図の明確な単位でcommitし、指定されたremoteへpushする。
 
 ```bash
 git -C "$REFINERY_VAULT" status --short
 git -C "$REFINERY_VAULT" diff --check
 git -C "$REFINERY_VAULT" diff
 ```
+
+### 指示の履歴を整理するとき
+
+棚卸しで未要約の履歴が20件または2万字以上になった対象を見直します。Skillが判断理由と例外を維持できるものだけを統合し、直近5件、現行方針の根拠、重要な反例、共有・参照中の履歴を残します。ファイルの欠落から廃止を推測しません。廃止が確定すれば、理由と後継を残して専用の原文を整理します。
+
+原文の自動削除には、vaultをルートとするGitのHEADで対象IDと内容が一致する必要があります。ステージ済みでも未コミットなら復元の根拠になりません。承認待ちのときは対象と復元不能な記録を示し、同じ版と範囲への承認後にのみ再実行します。既存vaultの `AGENTS.md` と `projects/<project_id>/AGENTS.md` に従来の一律承認条件が残る場合、内容を確認し、変更を依頼されるまでその条件を守ります。既存の個別指示を自動更新しません。
 
 ### 週次または蓄積量が増えたとき
 

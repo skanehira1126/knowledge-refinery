@@ -1,6 +1,6 @@
 ---
 name: refinery-maintenance
-description: Knowledge Refinery vaultを直接開いて行う保守、定期棚卸し、品質監査、指定したナレッジ・metadata・taxonomyの修復に使う。通常の開発レビューや単発の保存確認、repo設定診断は対象外。
+description: Knowledge Refinery vaultや利用repoで行うLLM向けファイルの棚卸し、vault保守、定期棚卸し、品質監査、指定したナレッジ・metadata・taxonomyの修復に使う。通常の開発レビューや単発の保存確認、repo設定診断は対象外。
 ---
 
 # Refinery maintenance
@@ -27,8 +27,19 @@ For an opened central vault, establish the context in
 use the shared repo access check. Vault-wide validation and project listing remain available
 independently; never switch access routes to bypass a repo opt-out.
 
+The desktop app uses `refinery_open_sidebar` and `refinery_sidebar_project_status`
+for UI launch and repo checks, and `refinery_sidebar_tag_inventory` to list all tag paths
+in the selected scope. Zero counts exclude archived memories. These app-only tools do not grant access or replace the
+shared repo access check.
+
 ## Check the affected knowledge
 
+- For periodic inventories, vault audits and targeted instruction reviews, follow
+  [refinery-instructions](../refinery-instructions/SKILL.md) and its
+  [maintenance workflow](../refinery-instructions/references/maintenance.md).
+  Check only saved records from the central vault. Compare live files only in the verified
+  product repo. Report candidates without writes for audit-only requests. During authorized
+  upkeep assess compaction candidates and confirmed retirements under the shared recovery rule.
 - For project metadata, inspect current values and propose partial factual updates. Keep
   purpose/domain tags lowercase kebab-case, technology names in `technologies`, and local paths
   or unsupported guesses out of metadata. Preserve the project ID.
@@ -43,6 +54,13 @@ independently; never switch access routes to bypass a repo opt-out.
 - For taxonomy, read [knowledge-tags.md](../knowledge-tags.md) and inspect the affected branches,
   missing parents, unregistered paths and records without a unique domain address. Upgrade a
   v1 dictionary only within an authorized repair. Keep document repairs within the requested scope.
+
+For a vault-wide leaf-tag merge, direct the user to the sidebar's tag management view.
+The app obtains `refinery_preview_tag_merge` and uses `refinery_apply_tag_merge` only after
+the user confirms the displayed changes. It pairs `refinery_tag_merge_status` with
+`refinery_undo_tag_merge` for an explicit undo or recovery. These tools are app-only.
+Never infer consent to merge from a spelling similarity or reproduce a merge with individual
+document updates. Report blocked or stale proposals for review.
 
 ## Repair and finish
 

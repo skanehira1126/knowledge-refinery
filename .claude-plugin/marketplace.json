@@ -7,12 +7,12 @@
     {
       "name": "knowledge-refinery",
       "source": "./",
-      "description": "プロジェクトをまたいで開発経験とメモリを検索・記録します。",
+      "description": "開発経験、メモリ、プロジェクトごとの指示ファイルの方針と変更理由を検索・記録します。",
       "skills": [
         "./skills/refinery-curate-context",
         "./skills/refinery-experience",
         "./.claude-plugin/skills/refinery-handoff",
-        "./skills/refinery-issue",
+        "./skills/refinery-instructions",
         "./skills/refinery-maintenance",
         "./skills/refinery-memory",
         "./skills/refinery-project",

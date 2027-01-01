@@ -28,8 +28,7 @@ def atomic_write_text(path: Path, content: str, *, encoding: str = "utf-8") -> N
             stream.write(content)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(temporary, path)
-        _fsync_directory(path.parent)
+        commit_replacement(temporary, path)
     finally:
         if descriptor >= 0:
             os.close(descriptor)
@@ -37,6 +36,17 @@ def atomic_write_text(path: Path, content: str, *, encoding: str = "utf-8") -> N
             temporary.unlink()
         except FileNotFoundError:
             pass
+
+
+def commit_replacement(temporary: Path, path: Path) -> None:
+    """Replace a file and sync its directory, returning None.
+
+    Args:
+        temporary: Fully written and synced file next to the destination.
+        path: Destination made visible in one rename.
+    """
+    os.replace(temporary, path)
+    _fsync_directory(path.parent)
 
 
 def _fsync_directory(directory: Path) -> None:

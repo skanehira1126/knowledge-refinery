@@ -10,6 +10,7 @@ from mcp import ClientSession
 from mcp import StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.types import TextContent
+from mcp.types import Tool
 import pytest
 
 from knowledge_refinery.config_ops import set_active_vault
@@ -23,6 +24,7 @@ from tests._support import register_tags
 def test_stdio_server_lists_expected_tools(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Check tool discovery and calls against a temporary vault configured via monkeypatch."""
     monkeypatch.setenv("REFINERY_CONFIG", str(tmp_path / "config.yaml"))
     vault = tmp_path / "vault"
     project = tmp_path / "product"
@@ -45,6 +47,7 @@ def test_stdio_server_lists_expected_tools(
     )
 
     async def exercise_server() -> None:
+        """Launch the configured server and check its public contract over stdio."""
         root = Path(__file__).resolve().parent.parent
         config = json.loads((root / ".mcp.json").read_text(encoding="utf-8"))
         server = config["mcpServers"]["knowledge-refinery"]
@@ -63,6 +66,22 @@ def test_stdio_server_lists_expected_tools(
             async with ClientSession(reader, writer) as session:
                 await session.initialize()
                 result = await session.list_tools()
+                launch = next(t for t in result.tools if t.name == "refinery_open_sidebar")
+                uri = "ui://knowledge-refinery/sidebar-v1.html"
+                assert launch.meta == {
+                    "ui": {"resourceUri": uri, "visibility": ["app"]},
+                    "openai/ui": {"entrypoints": [{"type": "global"}]},
+                }
+                assert launch.annotations and launch.annotations.readOnlyHint
+                assert launch.inputSchema["properties"] == {}
+                opened = await session.call_tool(launch.name, {})
+                assert not opened.isError and opened.structuredContent
+                assert set(opened.structuredContent) == {"version"}
+                (resource,) = (
+                    await session.read_resource(launch.meta["ui"]["resourceUri"])
+                ).contents
+                assert resource.mimeType == "text/html;profile=mcp-app"
+                assert hasattr(resource, "text") and "Knowledge Refinery" in resource.text
                 branch = await session.call_tool(
                     "refinery_browse_knowledge_tags",
                     {"project_path": str(project), "parent_tag": "domain/test"},
@@ -112,14 +131,6 @@ def test_stdio_server_lists_expected_tools(
                     },
                 )
                 assert typo.isError and typo.structuredContent is None
-                issues = await session.call_tool("refinery_list_issues", {})
-                assert not issues.isError and issues.structuredContent == {"result": []}
-                typo = await session.call_tool(
-                    "refinery_list_issues", {"project_path": str(project)}
-                )
-                assert typo.isError
-                missing = await session.call_tool("refinery_get_issue", {"issue_id": "absent"})
-                assert missing.isError
                 status = await session.call_tool(
                     "refinery_vault_status", {"vault_path": str(vault)}
                 )
@@ -141,6 +152,7 @@ def test_stdio_server_lists_expected_tools(
                 )
                 assert invalid.isError
 
+                await _exercise_instructions(session, project, result.tools)
                 address = {"project_path": str(project), "target": "PostToolUse/Bash"}
                 delivery = {"cwd": str(project), "target": address["target"]}
                 body = "注文数の単位は件。"
@@ -233,8 +245,6 @@ def test_stdio_server_lists_expected_tools(
 
         names = {tool.name for tool in result.tools}
         assert names == {
-            "refinery_list_issues",
-            "refinery_get_issue",
             "refinery_list_contexts",
             "refinery_get_context",
             "refinery_deliver_context",
@@ -250,6 +260,13 @@ def test_stdio_server_lists_expected_tools(
             "refinery_get_memory",
             "refinery_get_project_metadata",
             "refinery_info",
+            "refinery_tag_merge_status",
+            "refinery_preview_tag_merge",
+            "refinery_apply_tag_merge",
+            "refinery_undo_tag_merge",
+            "refinery_open_sidebar",
+            "refinery_sidebar_project_status",
+            "refinery_sidebar_tag_inventory",
             "refinery_list_projects",
             "refinery_record_experience",
             "refinery_record_memory",
@@ -258,6 +275,14 @@ def test_stdio_server_lists_expected_tools(
             "refinery_search_memory",
             "refinery_update_tag_description",
             "refinery_update_project_metadata",
+            "refinery_list_instruction_targets",
+            "refinery_get_instruction_policy",
+            "refinery_search_instruction_history",
+            "refinery_get_instruction_change",
+            "refinery_record_instruction_change",
+            "refinery_review_instructions",
+            "refinery_compact_instruction_history",
+            "refinery_retire_instruction_target",
             "refinery_validate",
             "refinery_vault_status",
         }
@@ -306,16 +331,31 @@ def test_stdio_server_lists_expected_tools(
             "refinery_get_project_metadata": (
                 "repositoryまたはvault contextで指定したproject metadataを取得します。"
             ),
+            "refinery_tag_merge_status": (
+                "処理中または直近のタグ統合の状態と処理IDを取得します。"
+            ),
+            "refinery_preview_tag_merge": (
+                "中央vaultで同じ分類の末端タグの統合差分と停止理由を確認します。"
+            ),
+            "refinery_apply_tag_merge": (
+                "利用者が確認したタグ統合を、辞書と参照が一致する場合だけ適用します。"
+            ),
+            "refinery_undo_tag_merge": (
+                "指定した直近のタグ統合を戻すか、中断した処理を復旧します。"
+            ),
+            "refinery_open_sidebar": "Knowledge Refineryのサイドバーを開きます。",
+            "refinery_sidebar_tag_inventory": (
+                "棚卸し用に指定範囲の全階層のタグと件数を一度に取得します。"
+            ),
+            "refinery_sidebar_project_status": (
+                "絶対パスで指定したrepoの連携状態とproject IDをサイドバーに返します。"
+            ),
             "refinery_info": (
                 "MCP packageと文書schemaのversionを返し、CLIとのずれを確認できるようにします。"
             ),
             "refinery_list_projects": (
                 "active vaultに登録されたprojectの識別・検索用metadataを一覧取得します。"
             ),
-            "refinery_list_issues": (
-                "active vaultのissueをproject ID・状態・タグで絞り込み、更新順に一覧取得します。"
-            ),
-            "refinery_get_issue": "issue IDで本文・完了条件・更新履歴・revisionを取得します。",
             "refinery_record_experience": (
                 "experienceを保存します。登録済みのdomain配下1件をtagsに含め、更新時の省略は保持します。"
             ),
@@ -342,9 +382,32 @@ def test_stdio_server_lists_expected_tools(
             "refinery_update_tag_description": (
                 "タグを親から順に登録します。新しい最上位タグのみ明示承認後にapprove_new_rootを指定します。"
             ),
+            "refinery_list_instruction_targets": (
+                "LLM向けファイルの現役・廃止対象をSkill名、ファイル名、相対パスで検索します。"
+            ),
+            "refinery_get_instruction_policy": (
+                "対象固有のPolicyと親から引き継ぐ共通方針を出典別に返します。"
+            ),
+            "refinery_search_instruction_history": (
+                "LLM向けファイルの変更理由を対象、名前、相対パス、検索語のAND条件で検索します。"
+            ),
+            "refinery_get_instruction_change": (
+                "変更IDから判断の根拠・検証結果・方針の差分または統合後の要約を取得します。"
+            ),
+            "refinery_record_instruction_change": (
+                "一つの判断に関わる対象、変更理由、確認済みの方針を指定版にまとめて保存します。"
+            ),
+            "refinery_review_instructions": (
+                "保存済みの指示履歴だけを検査し、対象別の件数、文字数、統合候補を返します。"
+            ),
+            "refinery_compact_instruction_history": (
+                "選んだ履歴を要約に統合します。復元不能時のapproval_tokenは明示承認後に限ります。"
+            ),
+            "refinery_retire_instruction_target": (
+                "廃止理由を残し専用履歴を整理します。復元不能時のapproval_tokenは明示承認後に限ります。"
+            ),
             "refinery_validate": (
-                "active vaultのtaxonomy、project metadata、experience、memory、handoffを"
-                "検証します。"
+                "vaultのtaxonomy、project、experience、memory、handoff、指示履歴を検証します。"
             ),
         }
         record_experience = next(
@@ -388,3 +451,64 @@ def test_stdio_server_lists_expected_tools(
             }
 
     anyio.run(exercise_server)
+
+
+async def _exercise_instructions(session: ClientSession, project: Path, tools: list[Tool]) -> None:
+    """Exercise schema rejection, nested edits, reads, and recovery approval over stdio."""
+    for tool in tools:
+        if "instruction" in tool.name:
+            assert tool.inputSchema["additionalProperties"] is False
+            assert "project_path" in tool.inputSchema["required"]
+    address = {"project_path": str(project)}
+    edit = {"target_id": "test", "path": "AGENTS.md"}
+    args = {
+        **address,
+        "targets": [edit],
+        "change_id": "first",
+        "expected_revision": 0,
+        "change": "テスト条件の明記",
+        "reason": "検証漏れの防止",
+        "policies": {"test": "一時環境"},
+    }
+    record = "refinery_record_instruction_change"
+    for invalid in (
+        {"targets": [{**edit, "typo": True}]},
+        {"target": "bad"},
+        {"expected_revision": -1},
+    ):
+        rejected = await session.call_tool(record, {**args, **invalid})
+        assert rejected.isError
+    saved = await session.call_tool(record, args)
+    assert saved.structuredContent and saved.structuredContent["revision"] == 1
+    for name, filters, field in (
+        ("list_instruction_targets", {"file_name": "AGENTS.md"}, "targets"),
+        ("get_instruction_policy", {"target_id": "test"}, "policies"),
+        ("search_instruction_history", {"terms": ["検証"]}, "history"),
+        ("get_instruction_change", {"change_id": "first"}, "reason"),
+        ("review_instructions", {}, "targets"),
+    ):
+        found = await session.call_tool(f"refinery_{name}", {**address, **filters})
+        assert found.structuredContent and found.structuredContent[field]
+    rejected = await session.call_tool(
+        "refinery_compact_instruction_history",
+        {
+            **address,
+            "target_id": "test",
+            "change_ids": ["first", "second"],
+            "summary_id": "summary",
+            "summary": "要約",
+            "expected_revision": 1,
+        },
+    )
+    assert rejected.isError
+    preview = await session.call_tool(
+        "refinery_retire_instruction_target",
+        {
+            **address,
+            "target_id": "test",
+            "reason": "廃止",
+            "operation_id": "retire",
+            "expected_revision": 1,
+        },
+    )
+    assert preview.structuredContent and preview.structuredContent["status"] == "approval_required"

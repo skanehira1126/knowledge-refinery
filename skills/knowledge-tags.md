@@ -1,7 +1,7 @@
 # Knowledge tags
 
 Use the vault's `knowledge-tags.yaml` v2 master for experiences and project/shared memories.
-Project discovery tags and issue labels have separate rules.
+Project discovery tags have separate rules.
 
 ## Find a path
 

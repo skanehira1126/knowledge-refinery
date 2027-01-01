@@ -26,6 +26,7 @@ flowchart TB
 
     subgraph Vault["Central filesystem vault"]
         PM["projects/&lt;project_id&gt;<br/>metadata / experiences / memory / handoffs"]
+        IN["projects/&lt;project_id&gt;/instructions"]
         CT["projects/&lt;project_id&gt;/context"]
         SM["shared/memory"]
         KT["knowledge-tags.yaml"]
@@ -42,6 +43,7 @@ flowchart TB
     MCP -->|本文の配信・更新| CT
     MCP --> CFG
     CFG --> Vault
+    MCP --> IN
     MCP --> PM
     MCP --> SM
     MCP --> KT
@@ -77,6 +79,8 @@ flowchart TB
 - 中央vaultの書き込みにはatomic replaceとパス単位のロックを使います。`filelock` が
   保持プロセスの終了を確認して放棄されたロックを回収します。project metadata、experience、
   memory、tag taxonomyの更新は`expected_updated_at`による楽観的排他で競合上書きを拒否します。
+- 指示の方針と経緯は専用のMCPツールで扱います。`instruction_schema.py` が入力と保存形式、`instruction_ops.py` が対象の検索・登録・統合・廃止、`instruction_store.py` がproject単位のロック、YAMLの置換、vault Gitとの照合を担当します。更新には整数の `expected_revision` を使います。通常のknowledge検索やタグ集計には含めません。
+- 外部編集の確認は利用repoで棚卸しするSkillの役割です。MCPは登録された相対パスを識別と検索に使います。中央vaultでの棚卸しから利用repoを探索する処理、常駐監視や新しいスケジューラーはありません。
 - `tag_taxonomy.py` が全project共通の5軸から始まるマスターを管理します。住所は `tags` 内の `domain/` 配下1件から求め、件数は `tag_ops.py` で集計します。文書には住所を重複保存しません。
 - 検索は不正文書を隔離し、exact getは対象IDの正規pathを直接検証します。不正文書の一覧は `refinery_validate` が返します。
 - `handoff_ops.py`は引き継ぎのsnapshotとライフタイムを管理します。通常検索に含めず、
@@ -89,26 +93,3 @@ flowchart TB
 3. domain処理がproject metadataまたはknowledge文書のYAML schemaとprovenanceを検証する。
 4. storage層が中央vaultへatomicに保存する。
 5. Git履歴を有効にしたvaultでは、vault Gitがknowledge履歴をproduct Gitとは別に追跡する。
-
-## issue管理
-
-issueはprojectに所有させず、active vault直下の`issues.json`へ独立して保存します。
-`projects`には登録済みproject IDを複数紐付けられ、空のままでも作成できます。
-`tags`はissue専用の自由な分類で、既存の`knowledge-tags.yaml`とは独立しています。
-通常のexperience／memory検索や`refinery_validate`の対象には含めません。
-issueコマンドは保存データのschema・ID重複・履歴を読み込み時に検証します。
-
-`issue_ops.py`がドメイン処理と永続化を所有し、`issue_cli.py`がCLIの入力・出力を担当します。
-`mcp_server.py` は同じドメイン処理を `refinery_list_issues` と `refinery_get_issue` で公開します。
-`refinery-issue` Skillは参照にこの2つのMCP tool、更新やタグ管理にローカルCLIを使います。
-ローカルrepoのパスや設定を必要とせず、project IDで紐付けるvault単位の操作です。
-そのためrepoの`enabled`はissueの閲覧・更新権限を表しません。
-
-保存形式は`schema_version: 1`と`issues`配列を持つJSONです。既存vaultは移行不要で、
-最初の作成時にファイルを生成します。全書き込みを同じプロセス間lockで直列化し、
-全体をatomic replaceすることでタグの一括変更も一度に確定します。
-各issueは更新ごとに`revision`を増やし、時刻・理由・変更後のfield値を履歴に残します。
-古いrevisionによる更新は拒否し、内容が変わらない更新ではrevisionを増やしません。
-
-初期実装はファイル全体を読み書きする小規模なローカル運用向けです。
-大量のissueや長い履歴を扱う場合のデータベース化は別途検討します。

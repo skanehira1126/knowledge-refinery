@@ -26,9 +26,15 @@ repo-scoped access failure. The user must explicitly request vault administratio
    ID when working only with shared knowledge. Tag browse/search needs a selected context project
    or `all_projects: true`; tag descriptions apply to the whole vault. For project hook text,
    pass the selected project's `vault_context` to the context tools with `project_path: null`.
+   Instruction tools also require one selected project, including on reads. Run
+   `refinery_review_instructions` per project from the saved records alone. Do not locate
+   or inspect product repositories during a vault inventory.
 5. Continue the owning skill's evidence review, revision, readback, and diff checks with
    this same context. Creating or promoting a shared memory, adding a root tag and deleting
-   knowledge require approval of the specific change. `refinery_validate` remains vault-wide even when the
+   knowledge require approval of the specific change. Only confirmed instruction retirements and authorized
+   compactions may remove Git-recoverable originals under [shared rules](operating-rules.md).
+   Check older vault instructions for stricter local requirements and preserve them.
+   `refinery_validate` remains vault-wide even when the
    context contains a project ID. Handoff writes have no vault-context route.
 
 The context is a target-identity check, not proof of user approval. Filesystem permissions and the

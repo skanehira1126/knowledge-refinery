@@ -8,6 +8,29 @@ permissions:
   contents: read
 
 jobs:
+  sidebar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: uv sync
+      - run: npm ci && npx playwright install --with-deps chromium && npm test
+        working-directory: ui/sidebar
+      - run: uv build --wheel
+      - name: Verify the packaged UI
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          asset = "knowledge_refinery/data/sidebar/index.html"
+          with ZipFile(next(Path("dist").glob("*.whl"))) as wheel:
+              assert wheel.read(asset) == Path("src", asset).read_bytes()
+          PY
   test:
     runs-on: ubuntu-latest
     strategy:

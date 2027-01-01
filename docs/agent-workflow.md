@@ -10,6 +10,7 @@
 | 過去の判断が設計・診断・比較に役立つ問い | 関連するmemoryとexperienceを検索する。同じ問いと根拠なら既に確認した結果を使う |
 | 将来の選択や検証方法を変える試行、不採用理由、有用な失敗 | 結果・根拠・限界を一つのexperienceにまとめて保存し、読み戻す |
 | 複数のexperienceに裏付けられた判断原則 | project memoryを作成する。既存原則は新しい根拠・反例に合わせて同じIDで改訂し、前提が失われたら理由を残してアーカイブする |
+| Skill・AGENTS.md・プロンプトなどの変更理由や改訂 | [refinery-instructions](skills/refinery-instructions.md)で方針と経緯を先に確認し、意味のある変更後は対象、理由、確認済みの方針を一緒に記録する |
 | 特定の場面で毎回知っておくべきprojectの前提や依存関係 | `refinery-curate-context`で、該当する配信先の本文を数行だけ更新する。前提が失われたら古い行を除く |
 
 セッション開始や圧縮のたびに検索・保存を行う必要はありません。typoや書式だけの修正はそのまま進めます。
@@ -18,12 +19,6 @@ Skill名や目的を指定して依頼することもできます。検索・診
 作業の引き継ぎは自動運用の対象外です。`$refinery-handoff`（Claude Code では `/knowledge-refinery:refinery-handoff`）を明示して、作成・再開・整理を依頼します。
 本体が必要な手順だけを参照し、通常のナレッジ検索には引き継ぎ資料を混ぜません。
 具体例は[新しいチャットへの引き継ぎ](handoffs.md)を参照してください。
-
-課題・TODOの管理は`refinery-issue`へ依頼します。たとえば「Knowledge Refineryにこの課題を
-記録して」「project exampleの進行中issueを一覧して」と伝えると、Skillが作成・更新にはCLI、
-一覧・詳細の取得にはMCPを使います。
-issueはvault単位であり、repo登録や有効化は不要です。ナレッジの自動運用設定によってissueを
-自動作成・更新することはありません。詳細は[refinery-issue](skills/refinery-issue.md)を参照してください。
 
 ## 指示の適用範囲
 
@@ -57,6 +52,12 @@ $refinery-projectを使って、このrepoをKnowledge Refineryへ登録して�
 Knowledge Refineryから、この設計判断に関係するproject memory、shared memory、
 experienceを検索してください。今回はvaultへ書き込まないでください。
 ```
+
+### 指示の背景を調べてから改訂する
+
+> 公開前の承認ルールができた理由を調べ、reviewとpublishの両Skillに公開日時の確認を追加してください。公開予約より早く出してしまう事故を防ぐためです。
+
+同じ判断を一件にまとめ、両方のSkill名から辿れるようにします。「理由だけ教えて」なら検索結果と出典を返して終了します。定期棚卸しは `refinery-maintenance` が担当し、実ファイルは利用repoを開いた場合にだけ確認します。
 
 ### Experienceを記録する
 
@@ -94,7 +95,8 @@ active vault、project ID、enabled状態、失敗した検査だけを報告し
   検索・診断・提案のみという明示要件がある場合は、自動運用でも書き込みません。
 - experienceとmemoryの住所は、登録済みの `domain/` 配下から1件選びます。許可済みの記録に必要なタグは、既存の分類を確認してからツリー配下に追加できます。新しい最上位タグは名称・意味・vault全体への影響を提示し、利用者の明示承認を得て追加します。
 - 既存のproject・shared memoryは、エージェントが根拠に合わせて改訂・統合・アーカイブし、結果を読み戻します。
-- shared memoryの新規作成・昇格とknowledge文書の削除は、候補、根拠、
+- 指示対象の登録と根拠のある方針更新は、有効なprojectでの改訂時に自動で行います。確定した廃止と許可された履歴統合に限り、vault Gitで復元を確認できた原文は自動削除できます。復元できない場合は影響範囲を示して承認を待ちます。
+- shared memoryの新規作成・昇格とexperience・memoryの削除は、候補、根拠、
   影響を提示し、利用者が確認してから行います。
 - `enabled: false`は意図的な停止です。検索や記録のために暗黙で再有効化しません。
 - CLIとMCPはvaultのGit commit、push、backupを自動実行しません。Git履歴が必要な場合は

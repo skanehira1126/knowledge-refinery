@@ -1,7 +1,7 @@
 {
   "name": "knowledge-refinery",
   "version": "0.11.0",
-  "description": "複数projectのexperienceとmemoryをローカル中央vaultで管理するrefinery",
+  "description": "開発経験、メモリ、LLM向けファイルの方針と変更履歴をローカルの中央vaultで管理します。",
   "author": {
     "name": "Shinichi Kanehira",
     "email": "shinichi.kanehira@gmail.com",
@@ -19,7 +19,7 @@
     "logo": "./docs/assets/knowledge-refinery.png",
     "composerIcon": "./docs/assets/knowledge-refinery.png",
     "shortDescription": "再利用可能なexperienceをローカル中央vaultに保存します。",
-    "longDescription": "Knowledge Refineryは、product repoと独立したローカル中央vaultを、必要に応じて別のGit repositoryとして運用しながら、ローカルMCP serverを通じて統合された開発experienceと再利用可能なmemoryを検索・記録します。",
+    "longDescription": "Knowledge Refineryは、product repoと独立したローカル中央vaultを、必要に応じて別のGit repositoryとして運用しながら、ローカルMCP serverを通じて開発経験、再利用可能なメモリ、SkillやAGENTS.mdの方針と変更理由を検索・記録します。",
     "developerName": "Shinichi Kanehira",
     "category": "Productivity",
     "capabilities": ["Search", "Write", "Local MCP"],

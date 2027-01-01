@@ -6,15 +6,16 @@ metadata、repoとactive vaultの`vault_id`一致を検証します。
 
 experienceとmemoryの検索語は `terms: ["語"]` で指定します。memoryのscopeは
 `scopes: ["project", "shared"]` で選べます。条件を省略すると対象範囲の一覧を返します。
-experience・memoryの検索と記録、タグ定義の更新、issue・handoffの一覧では、未定義の引数はエラーになります。
+experience・memoryの検索と記録、タグ定義の更新、handoffの一覧、指示履歴の全操作では、未定義の引数はエラーになります。
 記録時のタグは `tags: ["domain/ml", "task/review"]`、handoff一覧の対象は `project_id` で指定します。
 
 | Tool | 用途 | repo gate |
 |---|---|---|
 | `refinery_list_projects` | active vaultのproject metadata一覧 | 管理tool |
+| `refinery_open_sidebar` | 引数なしでグローバル Sidebar App を開く | アプリ専用・読み取り |
+| `refinery_sidebar_tag_inventory` | 全階層の定義と件数を1回の文書走査で取得 | アプリ専用・repo / vault context |
+| `refinery_sidebar_project_status` | `project_path` に指定した repo ルートの絶対パスと連携状態を照合 | アプリ専用・読み取り |
 | `refinery_info` | MCP package/schema versionとactive vault ID | 管理tool |
-| `refinery_list_issues` | 任意の `project_id`・`status`・`tag` の全条件に一致するissueの一覧。更新順、履歴は省略 | active vault |
-| `refinery_get_issue` | `issue_id` に対応する本文・完了条件・履歴・revision | active vault |
 | `refinery_vault_status` | 開いたvaultを照合し保守contextを取得 | `vault_path` |
 | `refinery_get_project_metadata` | 現在repoのproject metadata取得 | repo / vault context |
 | `refinery_update_project_metadata` | project metadataのrevision付き更新 | repo / vault context |
@@ -24,6 +25,10 @@ experience・memoryの検索と記録、タグ定義の更新、issue・handoff�
 | `refinery_update_context` | 配信本文を作成・更新・解除 | repo / vault context |
 | `refinery_browse_knowledge_tags` | 指定した親tagと直下の子を説明・利用件数付きで取得 | repo / vault context |
 | `refinery_search_knowledge_tags` | tag pathと説明を語句検索 | repo / vault context |
+| `refinery_tag_merge_status` | 中断した処理または直近の統合の状態と処理 ID を取得 | アプリ専用・中央 vault |
+| `refinery_preview_tag_merge` | 末端タグの統合差分と停止理由を取得 | アプリ専用・中央 vault |
+| `refinery_apply_tag_merge` | 確認した差分を再照合して統合 | アプリ専用・中央 vault |
+| `refinery_undo_tag_merge` | 直近の統合を取り消すか、中断した処理を復旧 | アプリ専用・中央 vault |
 | `refinery_update_tag_description` | tag説明のrevision付き登録・更新 | repo / vault context |
 | `refinery_search_experiences` | experienceの構造化/全文検索 | repo / vault context |
 | `refinery_get_experience` | experience IDまたは`project-id/experience-id`の本文取得 | repo / vault context |
@@ -32,12 +37,32 @@ experience・memoryの検索と記録、タグ定義の更新、issue・handoff�
 | `refinery_get_memory` | scopeとIDを指定したmemory本文取得 | repo / vault context |
 | `refinery_record_memory` | project/shared memoryの作成・revision付き更新 | repo / vault context |
 | `refinery_archive_memory` | 確認済みのmemoryを理由・任意の後継参照とともにアーカイブ | repo / vault context |
+| `refinery_list_instruction_targets` | 現役・廃止済みの対象を旧名や相対パスを含めて検索 | repo / project指定のvault context |
+| `refinery_get_instruction_policy` | 対象と親の方針を出典別に取得 | 同上 |
+| `refinery_search_instruction_history` | 変更理由を対象と検索語で絞り込む | 同上 |
+| `refinery_get_instruction_change` | 変更IDから詳細または統合後の要約を取得 | 同上 |
+| `refinery_record_instruction_change` | 対象の登録・方針更新・変更理由の保存 | 同上 |
+| `refinery_review_instructions` | 保存済みの指示の検査と統合候補の集計 | 同上 |
+| `refinery_compact_instruction_history` | 指定した履歴を要約し元IDを維持 | 同上 |
+| `refinery_retire_instruction_target` | 廃止理由の保存と専用履歴の整理 | 同上 |
 | `refinery_create_handoff` | 引き継ぎsnapshotの作成と旧版のアーカイブ | `project_path` |
 | `refinery_list_handoffs` | 全projectまたは指定projectの引き継ぎmetadata一覧 | vault参照（任意の`project_id`） |
 | `refinery_get_handoff` | project IDと引き継ぎIDによる取得 | vault参照（`project_id`） |
 | `refinery_archive_handoff` | revisionを指定した引き継ぎのアーカイブ | `project_path` |
 | `refinery_delete_handoff` | revisionを指定したarchived引き継ぎ1件の削除 | `project_path` |
-| `refinery_validate` | active vaultのYAMLとprovenance検証 | 管理tool |
+| `refinery_validate` | active vaultのYAML、provenance、指示履歴の参照と中断状態を検証 | 管理tool |
+
+## サイドバーの接続
+
+`refinery_open_sidebar` は `{}` で呼び出し、サーバーの版だけを返します。
+`ui://knowledge-refinery/sidebar-v1.html` は `text/html;profile=mcp-app` の単一リソースです。
+[グローバル起動](https://developers.openai.com/plugins/build/extensions#sidebar-apps)の後、画面が必要なデータを MCP から取得します。
+`refinery_sidebar_project_status` は `project_id`、`active_vault_id` と
+`ready`、`enabled`、`vault_match` を返します。3項目がすべて true の場合だけ repo のナレッジを参照します。
+
+`refinery_get_handoff` で選択した資料を再確認し、利用者の操作でだけ
+[新しいチャットの下書き](https://github.com/openai/mcp-extensions/blob/main/docs/spec.md#prompt-target-and-send-behavior)
+を要求します。拡張の通知がないホストには `ui/message` を送りません。
 
 ## vaultを直接開く保守入口 {#vault-maintenance}
 
@@ -70,7 +95,7 @@ vaultの棚卸し・横断参照・修復では、vaultをprojectとして登録
 | experience / memory検索 | `project_ids`、`all_projects: true`、またはcontext内の`project_id`。sharedのみなら`scopes: [shared]` |
 | experience取得 | `source: project-id/experience-id`。contextにproject IDがあれば非修飾IDも可 |
 | memory取得 | `scope`と`memory_id`。projectなら`project_id`またはcontext内のID、sharedならtoolの`project_id`は省略 |
-| project metadata取得・更新、hook本文の一覧・取得・更新、experience保存、project memory保存 | context内の`project_id`が必須。登録済みmetadataを検証 |
+| 指示履歴の全操作、project metadata取得・更新、hook本文の一覧・取得・更新、experience保存、project memory保存 | context内の`project_id`が必須。登録済みmetadataを検証 |
 | shared memory保存 | `shared: true`。context内のproject IDは不要 |
 | memoryのアーカイブ | 旧memoryの保存と同じscopeを指定。projectならcontext内の`project_id`、sharedなら`shared: true` |
 | tag参照・検索 | context内の`project_id`または`all_projects: true` |
@@ -89,8 +114,42 @@ refinery_get_memory(project_path=null, vault_context=CONTEXT, memory_id="princip
 このcontextは対象識別であり、ユーザー承認やOSのアクセス権を表すtokenではありません。
 中央に保存済みの資料は、元repoが無効化・移動していても管理できます。repoの設定やopt-outは
 変更せず、通常repoからの検索・記録が拒否された際の自動フォールバックには使いません。
-shared memoryの新規作成・昇格とknowledgeの削除には承認が必要です。既存memoryの改訂・アーカイブでは根拠と現在のrevisionを確認します。
+shared memoryの新規作成・昇格とexperience・memoryの削除には承認が必要です。既存memoryの改訂・アーカイブでは根拠と現在のrevisionを確認します。
 Knowledge削除toolは追加せず、handoffの作成・整理もrepo-scopedのままです。
+
+## LLM向けファイルの方針と履歴 {#instructions}
+
+`refinery_info` は `instruction_schema_version: 1` を返します。全8ツールが1 projectを扱います。利用repoでは `project_path` に絶対パスを渡します。明示的な中央保守では `project_path: null` と検証済みの `vault_context` に選択した `project_id` が必要です。中央で複数projectを確認するときは1件ずつ呼びます。
+
+`refinery_list_instruction_targets` と `refinery_search_instruction_history` は `target_id`、`skill_name`、`file_name`（末尾名）、`file_path`（相対パス）の完全一致で絞り込みます。複数の条件は同じファイルに適用します。履歴は `terms` のすべての語を含むものを新しい順に返します。改名をまたぐ全履歴は検索したIDで辿れます。`refinery_get_instruction_policy` に `target_id` を渡すと、`policies` に固有方針と親の方針が出典付きで並びます。`refinery_get_instruction_change` に `change_id` を渡すと、統合済みでも `requested_id` と現在の `change_id` を確認できます。
+
+`refinery_record_instruction_change` の初回入力例です。
+
+```json
+{
+  "project_path": "/work/example",
+  "expected_revision": 0,
+  "change_id": "approve-publication",
+  "targets": [
+    {"target_id": "review", "skill_name": "review", "path": "skills/review/SKILL.md"},
+    {"target_id": "publish", "skill_name": "publish", "path": "skills/publish/SKILL.md"}
+  ],
+  "change": "レビューと公開で承認条件をそろえた",
+  "reason": "承認範囲を超える公開を防ぐため",
+  "policies": {"publish": "承認済みの対象だけを公開する"}
+}
+```
+
+- 各編集に `target_id` と `path` が必要です。`skill_name` はfrontmatterの値を使います。任意の `kind`、`name`、`parent_id`、`content_hash` を指定できます。親IDの省略は保持、nullは解除です。移動は `previous_path`、一部ファイルの除外は `removed: true` を使い、最終パスの削除は廃止操作で扱います。
+- `policies` は変更対象IDから新しい方針全文への対応です。省略した方針は維持します。`evidence`、`expected_behavior`、`result`、`related_changes`、`protected` は任意です。後日の評価は別IDで元の判断に関連付けます。
+- 戻り値の `target_ids`、`change_id`、`revision` を確認して読み戻します。同じIDと内容での再送は重複しません。更新時の `expected_revision` が古ければ現状と照合し直します。
+
+`refinery_review_instructions` は登録パスの実体に触れず、`errors`、正常時の `revision` と対象ごとの `count`、`characters`、`candidate_ids` を返します。`refinery_validate` はvault全体で形式と参照関係も検査します。
+
+- `refinery_compact_instruction_history` に `target_id`、候補の `change_ids`（2件以上）、新しい `summary_id`、経緯と例外を含む `summary`、`expected_revision` を渡します。
+- `refinery_retire_instruction_target` に `target_id`、`reason`、一意の `operation_id`、`expected_revision`、任意の後継 `replaced_by` を渡します。依存する子があれば先に親との関係を見直します。`kept_history` は残った共有・参照中の履歴です。
+
+両操作とも、復元を確認できればその場で原文を取り除きます。監査だけのときは呼びません。`status: approval_required` では未変更です。`affected` と `unrecoverable` を提示し、その範囲を利用者が明示承認した場合だけ、同じ引数に返された `approval_token` を追加して再実行します。トークンは確認対象を照合する値です。利用者の承認はSkillが確認します。[保存形式と復旧](schema.md#instructions)
 
 ## hook本文を更新する {#hook-context}
 
@@ -153,6 +212,8 @@ projectとshared memoryを集計し、`all_projects: true`で全projectへ広げ
 AND検索です。taxonomyに定義済みの未使用tagと、文書で使用済みだが説明が未定義のtagを
 どちらも返します。後者は`description: null`、`defined: false`です。
 
+サイドバーで棚卸しを選ぶと `refinery_sidebar_tag_inventory` が `terms: []` の TagSearchResult を返します。範囲は browse と同じです。利用0件はその範囲の集計結果で、削除の許可を意味しません。
+
 browseとsearchは集計範囲全体の住所未確定件数 `unaddressed_count` と、読み取りに失敗した件数 `skipped_count` も返します。
 `taxonomy_schema_version` はマスターの版です。`refinery_info.tag_taxonomy_schema_version` はサーバーが書き込む現行版です。
 [件数の読み方](knowledge-model.md#knowledge-tag)・[v1からの移行](schema.md#tag-migration)
@@ -164,6 +225,30 @@ browseとsearchは集計範囲全体の住所未確定件数 `unaddressed_count`
 新しいパスは親を先に登録します。既存ツリー配下の追加は、対象の記録が許可されていれば個別の承認は不要です。
 新しい最上位タグは利用者の明示承認後に限り `approve_new_root: true` を渡します。既定値はfalseです。
 `refinery_update_tag_description` は `tag`、`description`、最新の `taxonomy_updated_at` と `taxonomy_schema_version` を返します。
+
+### サイドバーのタグ統合 {#tag-merge}
+
+「タグ管理」で中央 vault を明示して開きます。4つの統合用ツールはいずれも
+`project_path: null` と、`refinery_vault_status` から得た `project_id` 未指定の `vault_context` が必要です。
+パスと vault ID はサーバーが照合します。
+
+1. `refinery_preview_tag_merge` に同じ最上位分類の異なる登録済み末端タグを
+   `source_tag`、`target_tag` として渡します。対象の ID・所属・変更前後のタグを `documents`、
+   アーカイブ済みの参照を `archived`、停止理由を `blockers` に返します。
+   読み取れない記録やアーカイブ済みの統合元参照があれば `confirmation_id` は null です。
+2. 利用者が差分を確認したときだけ、同じ2つのタグと `confirmation_id` を
+   `refinery_apply_tag_merge` に渡します。辞書、両タグの参照集合やファイル内容が変わった場合は再確認します。
+   文書の重複タグを除いて付け替え、統合元への参照が消えたことを確認してから辞書を更新します。
+   適用と取り消しの前後で `refinery_validate` のエラーを比較し、新たなエラーがあれば変更を戻します。
+3. `refinery_tag_merge_status` は `state`（`none` / `interrupted` / `applied` / `undone`）を返します。
+   取り消すときは対象を確認して `operation_id` を `refinery_undo_tag_merge` に渡します。
+   統合直後の辞書と両タグの参照に変更がなければ、辞書定義を先に戻し、元のタグ配列を新しい版として復元します。
+
+復旧用の変更前ファイルと処理状態は vault 直下の `.refinery-tag-merge/` に置きます。
+このディレクトリは通常の検索と Git 追跡から除外し、直近の処理だけを保持します。
+中断した書き込みは画面の「中断した処理を復旧」、または次のナレッジ・辞書書き込み時に戻します。
+後からの編集を検出したときは復旧を中止します。対象ファイルと `pending.json` を退避して差分を確認してください。
+外部エディタや旧版 CLI は書き込みのロックを共有しないため、統合中の同時編集は避けてください。
 
 ### 文書の取得と更新
 

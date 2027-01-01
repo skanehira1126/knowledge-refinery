@@ -21,6 +21,7 @@ from knowledge_refinery.storage_ops import atomic_write_text
 from knowledge_refinery.storage_ops import interprocess_lock
 from knowledge_refinery.tag_taxonomy import read_tag_taxonomy
 from knowledge_refinery.tag_taxonomy import validate_tag_path
+from knowledge_refinery.tag_transaction import knowledge_lock
 from knowledge_refinery.vault_ops import context_from_vault
 from knowledge_refinery.vault_ops import resolve_project_context
 from knowledge_refinery.vault_ops import validate_vault_root
@@ -306,7 +307,7 @@ def record_experience_at(
         clear_confidence=clear_confidence,
     )
     path = _find_document_path(context.project_store / "experiences", document_id, allow_new=True)
-    with interprocess_lock(path):
+    with interprocess_lock(path), knowledge_lock(vault):
         current, current_body = _read_for_upsert(
             path,
             kind="experiences",
@@ -455,7 +456,7 @@ def record_memory_at(
     path = _find_document_path(root, document_id, allow_new=True)
     scope = "shared" if shared else "project"
     owner = None if shared else project_id
-    with interprocess_lock(path):
+    with interprocess_lock(path), knowledge_lock(vault):
         current, current_body = _read_for_upsert(
             path, kind="memory", project_id=owner, expected_updated_at=expected_updated_at
         )
@@ -509,7 +510,11 @@ def archive_memory_at(
     root = _memory_root(vault, project_id, shared=shared)
     path = _find_document_path(root, memory_id)
     # Serialize successor checks across scopes so concurrent retirements cannot form a cycle.
-    with interprocess_lock(vault / "memory-archive"), interprocess_lock(path):
+    with (
+        interprocess_lock(vault / "memory-archive"),
+        interprocess_lock(path),
+        knowledge_lock(vault),
+    ):
         header, body = read_knowledge_document(
             path, kind="memory", project_id=None if shared else project_id
         )
@@ -791,22 +796,45 @@ def _find_document_path(root: Path, document_id: str, *, allow_new: bool = False
     return _safe_child(root, str(candidates[0].relative_to(root)))
 
 
+def _strict_documents(root: Path) -> Iterator[Path]:
+    """Yield all Markdown files, rejecting redirects and propagating traversal errors."""
+    if root.is_symlink():
+        raise ValueError("Tag merge cannot follow directory symlinks")
+    try:
+        children = sorted(root.iterdir())
+    except FileNotFoundError:
+        return
+    for path in children:
+        if path.is_symlink():
+            raise ValueError("Tag merge cannot follow symlinks")
+        if path.is_dir():
+            yield from _strict_documents(path)
+        elif path.suffix == ".md":
+            yield path
+
+
 def iter_knowledge_paths(
     vault: Path,
     *,
     project_ids: Sequence[str] | None,
     kinds: tuple[str, ...] = ("experiences", "memory"),
+    strict: bool = False,
 ) -> Iterator[tuple[str, str | None, Path]]:
     """Yield kind, owner and path. None selects all projects or denotes shared ownership."""
     roots: list[tuple[str, str | None, Path]] = []
+    if strict and any((vault / name).is_symlink() for name in ("projects", "shared")):
+        raise ValueError("Tag merge cannot follow vault directory symlinks")
     for project in sorted((vault / "projects").iterdir()):
+        if strict and project.is_symlink():
+            raise ValueError("Tag merge cannot follow project symlinks")
         if not project.is_dir() or (project_ids is not None and project.name not in project_ids):
             continue
         roots.extend((kind, project.name, project / kind) for kind in kinds)
     if "memory" in kinds:
         roots.append(("memory", None, vault / "shared" / "memory"))
     for kind, owner, root in roots:
-        for path in sorted(root.rglob("*.md")):
+        paths = _strict_documents(root) if strict else iter(sorted(root.rglob("*.md")))
+        for path in paths:
             if path.name != "AGENTS.md":
                 yield kind, owner, path
 

@@ -208,3 +208,6 @@ __marimo__/
 
 # Knowledge Refinery
 /.refinery.local.yaml
+
+# Sidebar App
+node_modules/

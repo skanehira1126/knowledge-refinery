@@ -179,7 +179,7 @@ tags:
 ```
 
 住所は `tags` から取得します。文書のschemaは2のまま、ファイル名や保存先も変わりません。
-project metadataの発見用タグ、issueのラベル、handoffにはこの条件を適用しません。
+project metadataの発見用タグとhandoffにはこの条件を適用しません。
 
 ## Knowledge tag taxonomy {#knowledge-tag-taxonomy}
 
@@ -221,6 +221,31 @@ tags:
 2. v1では、未登録の親に説明を付けて上から順に登録します。既存の説明は引き継がれ、最後の親を補うとv2になります。親が揃っている場合は既存の説明1件を同じ内容で再保存します。各更新には直前のrevisionを使い、戻り値の `taxonomy_schema_version` が2になったことを確認します。[MCPでの登録](mcp.md#knowledge-tags)・[CLIでの登録](cli.md#knowledge-tags)
 3. もう一度 `refinery_validate` で文書ごとの問題を確認します。既に使われているタグも、未定義なら意味と重複を確認して登録します。住所がない、または複数ある文書には本文に合う住所を1件選び、必要な補助タグとともに元のIDと最新revisionで保存します。アーカイブ済みの文書も検査対象です。
 4. 対象を読み戻し、`refinery_validate` とvaultの差分を確認します。旧文書の本文や住所は自動で変更されません。検索では、住所を確定できない記録も `address: null` で取得できます。
+
+## LLM向けファイルの方針と変更履歴 {#instructions}
+
+中央vaultの `projects/<project_id>/instructions/` に必要になったファイルだけを作ります。両ファイルは `schema_version: 1`、`project_id`、`targets` を持ちます。IDには小文字英数字とハイフンを使い、先頭は英数字にします。ファイルがなければ初期状態として読み、壊れたYAML、重複キー、未知の版、projectの不一致、シンボリックリンクは拒否します。
+
+### active.yaml
+
+| キー | 意味 |
+|---|---|
+| `revision` | 初期値0の整数。対象・方針・履歴を一度に更新し、成功時に1増える |
+| `targets` | 安定した対象IDごとに `kind`、`name`、リポジトリ相対の `paths`、任意の `parent_id`、観測済みのファイルごとの `hashes`（SHA-256） |
+| `policies` | 方針を確認できたIDごとに現在の `body` と出典の `change_id` |
+| `history` | 変更IDごとに `recorded_at`、当時の対象ID・Skill名・パスの組 `targets`、`change`、`reason`、再送照合用 `request_digest` |
+
+`kind` は `plugin`、`skill`、`guidance`、`prompt`、`hook`、`agent`、`other` のいずれかです。履歴は任意の根拠 `evidence`、期待 `expected_behavior`、検証結果 `result`、関連ID `related_changes`、統合から保護する `protected`、方針の変更前後 `policy_changes` を持ちます。本文の文字数は変更内容・理由・期待・結果・根拠・方針差分の各値を改行でつないで数えます。
+
+要約には期間 `period_start`・`period_end` と、元IDから復元可能なvaultのコミットIDへの対応 `sources` を残します。明示承認で復元不能な原文を整理した場合はnullです。再統合時も以前の元IDを引き継ぎ、元IDの重複、参照切れ、循環を検査します。現行方針の出典、共有・参照中の判断、保護対象と直近5件は統合しません。
+
+### retired.yaml
+
+`targets` の対象IDごとに `kind`、`name`、`paths`、旧名と旧パスを含む `aliases`、`retired_at`、`reason`、任意の `replaced_by` と `vault_commit` を残します。廃止済みIDは再利用しません。
+
+廃止は同じロック内で先に `retired.yaml` を保存・照合し、次に `active.yaml` を置換します。両方に同じIDがあれば `operation_id`、`previous_revision`、`active_digest` で中断と競合を区別します。中断が確認できたら同じ操作を再送し、食い違う場合は上書きせず差分を確認します。復元時は `git -C "$REFINERY_VAULT" show <commit>:projects/<project_id>/instructions/active.yaml` で当時の版を読み、必要なIDだけを照合します。現在のファイル全体を過去の版で上書きしません。
+
+[入力例と更新契約](mcp.md#instructions)
 
 ## Handoff {#handoff}
 

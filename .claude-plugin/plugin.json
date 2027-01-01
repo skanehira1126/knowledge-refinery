@@ -1,6 +1,6 @@
 {
   "name": "knowledge-refinery",
-  "description": "ローカルの中央vaultで開発経験とメモリを管理します。",
+  "description": "ローカルの中央vaultで開発経験、メモリ、指示ファイルの方針と変更履歴を管理します。",
   "author": { "name": "Shinichi Kanehira" },
   "icon": "./docs/assets/knowledge-refinery.png",
   "hooks": "./.claude-plugin/context-hooks.json",

@@ -2,7 +2,7 @@
   "mcpServers": {
     "knowledge-refinery": {
       "title": "Knowledge Refinery",
-      "description": "中央vaultのexperienceとmemoryを検索・更新します。",
+      "description": "中央vaultのexperience、memory、LLM向けファイルの方針と変更履歴を検索・更新します。",
       "command": "knowledge-refinery",
       "args": ["mcp", "serve"],
       "tool_timeout_sec": 300

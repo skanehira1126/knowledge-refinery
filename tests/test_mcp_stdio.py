@@ -23,6 +23,7 @@ from tests._support import register_tags
 def test_stdio_server_lists_expected_tools(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Check tool discovery and calls against a temporary vault configured via monkeypatch."""
     monkeypatch.setenv("REFINERY_CONFIG", str(tmp_path / "config.yaml"))
     vault = tmp_path / "vault"
     project = tmp_path / "product"
@@ -45,6 +46,7 @@ def test_stdio_server_lists_expected_tools(
     )
 
     async def exercise_server() -> None:
+        """Launch the configured server and check its public contract over stdio."""
         root = Path(__file__).resolve().parent.parent
         config = json.loads((root / ".mcp.json").read_text(encoding="utf-8"))
         server = config["mcpServers"]["knowledge-refinery"]
@@ -128,14 +130,6 @@ def test_stdio_server_lists_expected_tools(
                     },
                 )
                 assert typo.isError and typo.structuredContent is None
-                issues = await session.call_tool("refinery_list_issues", {})
-                assert not issues.isError and issues.structuredContent == {"result": []}
-                typo = await session.call_tool(
-                    "refinery_list_issues", {"project_path": str(project)}
-                )
-                assert typo.isError
-                missing = await session.call_tool("refinery_get_issue", {"issue_id": "absent"})
-                assert missing.isError
                 status = await session.call_tool(
                     "refinery_vault_status", {"vault_path": str(vault)}
                 )
@@ -249,8 +243,6 @@ def test_stdio_server_lists_expected_tools(
 
         names = {tool.name for tool in result.tools}
         assert names == {
-            "refinery_list_issues",
-            "refinery_get_issue",
             "refinery_list_contexts",
             "refinery_get_context",
             "refinery_deliver_context",
@@ -354,10 +346,6 @@ def test_stdio_server_lists_expected_tools(
             "refinery_list_projects": (
                 "active vaultに登録されたprojectの識別・検索用metadataを一覧取得します。"
             ),
-            "refinery_list_issues": (
-                "active vaultのissueをproject ID・状態・タグで絞り込み、更新順に一覧取得します。"
-            ),
-            "refinery_get_issue": "issue IDで本文・完了条件・更新履歴・revisionを取得します。",
             "refinery_record_experience": (
                 "experienceを保存します。登録済みのdomain配下1件をtagsに含め、更新時の省略は保持します。"
             ),

@@ -44,9 +44,6 @@ from knowledge_refinery.handoff_ops import delete_handoff_at
 from knowledge_refinery.handoff_ops import list_handoffs_at
 from knowledge_refinery.handoff_ops import read_handoff_at
 from knowledge_refinery.handoff_ops import validate_handoffs_at
-from knowledge_refinery.issue_ops import IssueStatus
-from knowledge_refinery.issue_ops import get_issue
-from knowledge_refinery.issue_ops import list_issue_summaries
 from knowledge_refinery.tag_merge import apply_tag_merge
 from knowledge_refinery.tag_merge import preview_tag_merge
 from knowledge_refinery.tag_merge import tag_merge_status
@@ -93,7 +90,6 @@ _ARGUMENT_HINTS = {
     "refinery_sidebar_project_status": "Use an absolute project_path.",
     "refinery_search_experiences": 'Use terms=["word"] for text search.',
     "refinery_search_memory": 'Use terms=["word"] for text and scopes=["project", "shared"].',
-    "refinery_list_issues": "Use project_id, status or tag to filter issues.",
     "refinery_list_handoffs": "Use project_id to select a project.",
     "refinery_update_tag_description": "Use approve_new_root only with explicit user approval.",
     "refinery_record_experience": "Use tags for the list of knowledge tags.",
@@ -151,7 +147,6 @@ mcp = _RefineryMCP(
         "handoffは明示された引き継ぎ操作専用です。通常のknowledge検索・記録には含めません。"
         "handoffの一覧・取得はproject_idによるactive vaultの参照で、repository pathは不要です。"
         "一覧でproject_idを省略すると全projectを対象にします。"
-        "issueはactive vaultで一覧・ID取得でき、project_idは一覧の絞り込みに使います。"
     ),
 )
 
@@ -250,22 +245,6 @@ def _entry(entry: Any, vault: Path) -> dict[str, object]:
         "updated_at": entry.updated_at,
         "path": str(entry.path.relative_to(vault)),
     }
-
-
-@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
-def refinery_list_issues(
-    project_id: str | None = None,
-    status: IssueStatus | None = None,
-    tag: str | None = None,
-) -> list[dict[str, object]]:
-    """active vaultのissueをproject ID・状態・タグで絞り込み、更新順に一覧取得します。"""
-    return list_issue_summaries(get_active_vault(), project=project_id, status=status, tag=tag)
-
-
-@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
-def refinery_get_issue(issue_id: str) -> dict[str, object]:
-    """issue IDで本文・完了条件・更新履歴・revisionを取得します。"""
-    return dict(get_issue(get_active_vault(), issue_id))
 
 
 @mcp.tool(annotations=_READ_ONLY)

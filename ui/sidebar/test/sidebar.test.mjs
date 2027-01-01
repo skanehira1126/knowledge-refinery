@@ -167,13 +167,9 @@ test("引き継ぎを再取得し、対応ホストでだけ未送信の新規�
     /project_id=alpha/,
   );
   assert.equal(messages.length, 1);
-  assert.ok(
-    !calls.some(
-      (name) =>
-        name.includes("issue") ||
-        name.includes("archive") ||
-        name.includes("create"),
-    ),
+  assert.deepEqual(
+    new Set(calls),
+    new Set(["refinery_info", "refinery_list_handoffs", "refinery_get_handoff"]),
   );
   const { header } = await call("get_handoff", {
     project_id: "beta",

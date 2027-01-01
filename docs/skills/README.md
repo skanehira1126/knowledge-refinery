@@ -1,13 +1,12 @@
 # Skills
 
-次の9 skillsで構成します。
+次の8つのスキルを提供します。
 
 - `refinery-project`: repoの導入、有効化、無効化、診断
 - `refinery-experience`: 過去のナレッジ検索と、意味のある試行のexperience記録。検索のみなら書き込まない
 - `refinery-memory`: 原則2件以上の反復根拠からproject memoryを抽出し、承認された候補だけをshared memoryへ昇格
 - `refinery-maintenance`: 定期棚卸し、vault品質監査、指定対象のナレッジ修復
 - `refinery-handoff`: 明示呼び出しによる作業の引き継ぎの作成・再開・整理
-- `refinery-issue`: vault単位の課題・TODOの作成、一覧、進捗更新、project紐付け、タグ管理
 - `refinery-curate-context` は特定のhookで繰り返し必要になるprojectの前提を、根拠の変化に合わせて更新する。[使い方](refinery-curate-context.md)
 - [`refinery-review-session`](refinery-review-session.md): 明示呼び出しで終了済みセッションを解析
 - [`refinery-propose-improvements`](refinery-propose-improvements.md): 明示呼び出しでレポートから改善先を比較

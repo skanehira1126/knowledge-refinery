@@ -99,6 +99,9 @@ setupの`--vault`は指定vaultをactive vaultにも設定します。現在値�
 version管理可能な`.refinery.yaml`には個人のvault identityを入れません。statusの
 `configured_vault_id`、`active_vault_id`、`vault_match`で誤接続を機械的に検出できます。
 
+`project setup` と `project enable` は、`.refinery.local.yaml` を `.gitignore` と
+[`.worktreeinclude`](project-lifecycle.md#codex-worktrees) に追加します。Git のステージングやコミットは行いません。
+
 `project enable`で両方のhookが有効なrepoを再び配信対象にします。`--agents`はファイルへの追記に使います。
 `project disable`は既存managed blockを削除し、block外の利用者記述と
 中央vaultのknowledgeを保持します。

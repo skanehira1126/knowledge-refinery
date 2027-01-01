@@ -135,6 +135,10 @@ cross-project検索の範囲判断に使われます。vault markerとgitignore�
 個人のvault identityを混ぜずに誤接続を拒否します。`--agents`を省略した場合は
 `AGENTS.md`を作成・変更しません。
 
+`.refinery.yaml`、`.gitignore`、`.worktreeinclude` の変更は Git で共有します。
+Codex は[ローカル worktree の作成時](project-lifecycle.md#codex-worktrees)に、
+Git 管理外の `.refinery.local.yaml` をコピーします。
+
 自動生成されたproject IDも不変です。設定済みrepoでsetupを再実行し、明示した名前、概要、
 tag、technologyが現在値と異なる場合は、
 指定値を黙って無視せずエラーになります。案内に従って、現在revisionを取得してから

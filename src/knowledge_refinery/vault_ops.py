@@ -183,7 +183,10 @@ def _write_if_needed(path: Path, content: str, *, force: bool) -> bool:
 
 
 def init_vault(root: Path, *, force: bool = False) -> VaultInitResult:
-    """Initialize or migrate a supported central vault directory."""
+    """Initialize or migrate the vault at root and return its location and changed files.
+
+    Set force to regenerate existing templates while retaining the vault identity.
+    """
     root = root.expanduser().resolve()
     root.mkdir(parents=True, exist_ok=True)
     changed: list[Path] = []
@@ -212,7 +215,7 @@ def init_vault(root: Path, *, force: bool = False) -> VaultInitResult:
     if initialize_taxonomy(root):
         changed.append(root / TAG_TAXONOMY)
     gitignore = root / ".gitignore"
-    if _ensure_gitignore(gitignore, "/.obsidian/"):
+    if _ensure_root_pattern(gitignore, "/.obsidian/"):
         changed.append(gitignore)
     return VaultInitResult(root=root, changed=tuple(changed))
 
@@ -229,7 +232,22 @@ def setup_project(
     create_link: bool = False,
     _allow_disabled: bool = False,
 ) -> ProjectSetupResult:
-    """Register a repository project and bind it to a central vault."""
+    """Register a project and make its local binding available to Codex worktrees.
+
+    Args:
+        target: Repository root receiving the shared configuration and local binding.
+        vault: Initialized central vault for the project.
+        project_id: Immutable ID, reused or derived from the directory name if omitted.
+        project_name: Display name, defaulting to the directory name for a new project.
+        summary: Optional description for discovery.
+        tags: Optional discovery tags for the project.
+        technologies: Optional list of technologies used by the project.
+        create_link: Also create a local symlink for browsing the project store.
+        _allow_disabled: Allow an explicit enable operation to restore a disabled project.
+
+    Returns:
+        The project ID and paths of the registered project and its configuration.
+    """
     target = target.expanduser().resolve()
     vault = vault.expanduser().resolve()
     if not target.is_dir():
@@ -275,6 +293,10 @@ def setup_project(
             tags=tags,
             technologies=technologies,
         )
+
+    # A failed update after creating the store would block a retry as an ID collision.
+    _ensure_worktree_include(target)
+
     for name in ("experiences", "memory", "handoffs"):
         (project_store / name).mkdir(parents=True, exist_ok=True)
     _write_if_needed(project_store / "AGENTS.md", _project_store_agents(resolved_id), force=False)
@@ -284,7 +306,7 @@ def setup_project(
 
     local_config_path = _write_local_binding(target, vault_id)
     if link_path is not None:
-        _ensure_gitignore(target / ".gitignore", f"/{PROJECT_LINK}")
+        _ensure_root_pattern(target / ".gitignore", f"/{PROJECT_LINK}")
         if not link_path.is_symlink():
             link_path.symlink_to(project_store, target_is_directory=True)
     atomic_write_text(
@@ -309,9 +331,21 @@ def setup_project(
     )
 
 
+def _ensure_worktree_include(target: Path) -> None:
+    """Add the local binding to the target repository's Codex copy rules.
+
+    Return None on success. Reject links and special files to avoid replacing them.
+    """
+    path = target / ".worktreeinclude"
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        raise ValueError(f"Expected a regular file: {path}")
+    _ensure_root_pattern(path, PROJECT_LOCAL_CONFIG)
+
+
 def _write_local_binding(target: Path, vault_id: str) -> Path:
+    """Save vault_id in the ignored binding at the target repository and return its path."""
     path = target / PROJECT_LOCAL_CONFIG
-    _ensure_gitignore(target / ".gitignore", f"/{PROJECT_LOCAL_CONFIG}")
+    _ensure_root_pattern(target / ".gitignore", f"/{PROJECT_LOCAL_CONFIG}")
     atomic_write_text(
         path,
         yaml.safe_dump({"schema_version": 1, "vault_id": vault_id}, sort_keys=False),
@@ -859,12 +893,18 @@ def _validate_optional_link(link_path: Path, project_store: Path) -> None:
         raise ValueError(f"{link_path} already exists and is not a symlink")
 
 
-def _ensure_gitignore(path: Path, entry: str) -> bool:
-    current = path.read_text(encoding="utf-8") if path.exists() else ""
-    if entry in current.splitlines():
+def _ensure_root_pattern(path: Path, entry: str) -> bool:
+    """Append entry to the pattern file at path and return whether the file changed.
+
+    Accept a rooted copy rule while keeping explicitly requested ignore rules rooted.
+    """
+    current = path.read_bytes().decode("utf-8") if path.exists() else ""
+    patterns = current.splitlines()
+    if entry in patterns or (not entry.startswith("/") and f"/{entry}" in patterns):
         return False
-    separator = "" if not current or current.endswith("\n") else "\n"
-    atomic_write_text(path, f"{current}{separator}{entry}\n")
+    newline = "\r\n" if "\r\n" in current else "\n"
+    separator = "" if not current or current.endswith("\n") else newline
+    atomic_write_text(path, f"{current}{separator}{entry}{newline}")
     return True
 
 

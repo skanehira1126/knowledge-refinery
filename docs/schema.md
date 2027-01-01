@@ -179,7 +179,7 @@ tags:
 ```
 
 住所は `tags` から取得します。文書のschemaは2のまま、ファイル名や保存先も変わりません。
-project metadataの発見用タグ、issueのラベル、handoffにはこの条件を適用しません。
+project metadataの発見用タグとhandoffにはこの条件を適用しません。
 
 ## Knowledge tag taxonomy {#knowledge-tag-taxonomy}
 

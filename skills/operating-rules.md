@@ -18,6 +18,9 @@ when the user explicitly requests it.
   optional repository guide) can authorize experience recording, project memory creation, and
   evidence-based revision or archival of existing project and shared memories.
   Receiving instructions twice does not call for repeating a search or write.
+- For meaningful edits to LLM-facing project files use `refinery-instructions`. In a ready
+  project the applicable operating instructions authorize registering targets, recording verified
+  decisions and updating confirmed policies. Keep instruction data out of ordinary knowledge search.
 - A search-only, diagnosis-only, or proposal-only request is read-only. This also rules out
   changing project hook text, knowledge, metadata, tags or configuration as a side effect.
   During ordinary work in a ready project, use `refinery-curate-context` to maintain verified
@@ -38,6 +41,10 @@ when the user explicitly requests it.
   tag tree, and deleting knowledge. An authorized record may include registering needed descendants
   of existing trees after checking for reusable paths.
   Reuse approval already given for the same concrete target, content and impact.
+- For confirmed instruction retirement or authorized history compaction only, the instruction
+  tools may remove originals automatically when they verify recovery from vault Git. Otherwise
+  obtain explicit approval for the reported scope before passing the returned approval token.
+  This exception never authorizes deleting experiences, memories or product files.
 - Before requesting required approval, finish permitted inspection, evidence review, and a concrete
   candidate or diff. Pause only the dependent action. Name and link the instruction file, quote the
   relevant requirement briefly, and explain its application; distinguish the written rule from an
@@ -58,7 +65,7 @@ when the user explicitly requests it.
   the corresponding user intent; a search or recording request does not authorize re-enabling.
 - When the user explicitly requests maintenance from the opened central vault, use
   [direct vault maintenance](vault-maintenance.md) instead of the repo-status check. Carry its
-  verified context into experience, memory, metadata, taxonomy, and project hook text work. This management
+  verified context into experience, memory, metadata, taxonomy, instruction records and project hook text work. This management
   scope is never an automatic fallback for a disabled, unready, or mismatched product repository.
 - Never store secrets, credentials, access tokens, personal data, customer data, or unredacted
   sensitive logs in knowledge, hook context, metadata, tags, or copied evidence. Redact before

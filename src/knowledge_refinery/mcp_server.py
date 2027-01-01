@@ -16,6 +16,7 @@ from mcp.types import Tool
 from mcp.types import ToolAnnotations
 
 from knowledge_refinery import get_version
+from knowledge_refinery import instruction_ops
 from knowledge_refinery.config_ops import get_active_vault
 from knowledge_refinery.context_ops import ContextEntry
 from knowledge_refinery.context_ops import ContextSummary
@@ -44,6 +45,12 @@ from knowledge_refinery.handoff_ops import delete_handoff_at
 from knowledge_refinery.handoff_ops import list_handoffs_at
 from knowledge_refinery.handoff_ops import read_handoff_at
 from knowledge_refinery.handoff_ops import validate_handoffs_at
+from knowledge_refinery.instruction_schema import INSTRUCTION_SCHEMA_VERSION
+from knowledge_refinery.instruction_schema import RecordRequest
+from knowledge_refinery.instruction_schema import Revision
+from knowledge_refinery.instruction_schema import TargetEdit
+from knowledge_refinery.instruction_store import InstructionStore
+from knowledge_refinery.instruction_store import validate_instructions_at
 from knowledge_refinery.issue_ops import IssueStatus
 from knowledge_refinery.issue_ops import get_issue
 from knowledge_refinery.issue_ops import list_issue_summaries
@@ -84,6 +91,14 @@ _READ_ONLY = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
 
 
 _ARGUMENT_HINTS = {
+    "refinery_list_instruction_targets": "Check the instruction tool schema.",
+    "refinery_get_instruction_policy": "Check the instruction tool schema.",
+    "refinery_search_instruction_history": "Check the instruction tool schema.",
+    "refinery_get_instruction_change": "Check the instruction tool schema.",
+    "refinery_record_instruction_change": "Check the instruction tool schema.",
+    "refinery_review_instructions": "Check the instruction tool schema.",
+    "refinery_compact_instruction_history": "Check the instruction tool schema.",
+    "refinery_retire_instruction_target": "Check the instruction tool schema.",
     "refinery_tag_merge_status": "Use project_path: null and a vault-wide maintenance context.",
     "refinery_preview_tag_merge": "Use project_path: null and a vault-wide maintenance context.",
     "refinery_apply_tag_merge": "Use project_path: null and a vault-wide maintenance context.",
@@ -143,11 +158,13 @@ mcp = _RefineryMCP(
         "両contextは併用不可です。"
         "vault_contextはrepoのopt-out失敗時の自動代替に使わないでください。"
         "project対象の更新ではvault_context.project_idを明示します。"
-        "shared memoryの新規作成・昇格とknowledgeの削除には明示承認が必要です。"
+        "shared memoryの新規作成・昇格とexperience・memoryの削除には明示承認が必要です。"
         "通常repoではcurrent projectとshared memoryを先に検索し、"
         "必要な場合だけselected projectsまたは"
         "vault全体へ広げてください。経験・原則のtagsは登録済みのdomain配下1件と任意の補助タグです。"
         "新しい最上位タグの追加には利用者の明示承認が必要です。"
+        "LLM向けファイルの方針と変更理由はinstruction専用toolsで管理します。"
+        "廃止・統合時の原文削除はvault Gitで復元可能な場合のみ自動で行えます。"
         "handoffは明示された引き継ぎ操作専用です。通常のknowledge検索・記録には含めません。"
         "handoffの一覧・取得はproject_idによるactive vaultの参照で、repository pathは不要です。"
         "一覧でproject_idを省略すると全projectを対象にします。"
@@ -384,6 +401,7 @@ def refinery_info() -> dict[str, object]:
         "project_metadata_schema_version": PROJECT_METADATA_SCHEMA_VERSION,
         "tag_taxonomy_schema_version": TAG_TAXONOMY_SCHEMA_VERSION,
         "handoff_schema_version": HANDOFF_SCHEMA_VERSION,
+        "instruction_schema_version": INSTRUCTION_SCHEMA_VERSION,
         "active_vault_id": active_vault_id,
     }
 
@@ -867,9 +885,177 @@ def _validated_taxonomy(vault: Path, errors: list[dict[str, str]]) -> TagTaxonom
     return taxonomy
 
 
+def _instruction_store(
+    project_path: str | None, vault_context: VaultContext | None
+) -> InstructionStore:
+    """Require one verified project in either a repository or explicit vault maintenance."""
+    vault = get_active_vault()
+    if project_path is not None and vault_context is None:
+        project = Path(project_path)
+        if not project.is_absolute():
+            raise ValueError("project_path must be an absolute repository root path")
+        status = inspect_project(project, vault)
+        if not status.ready:
+            raise ValueError(
+                f"Project is not ready: {status.state}, vault_match={status.vault_match}, "
+                f"metadata_valid={status.metadata_valid}, link={status.link_state}"
+            )
+        project_id = status.project_id
+    else:
+        project_id = _knowledge_project_id(
+            vault, project_path, vault_context, require_project=True
+        )
+    assert project_id is not None
+    return InstructionStore(vault, project_id)
+
+
+@mcp.tool(annotations=_READ_ONLY)
+def refinery_list_instruction_targets(
+    project_path: str | None,
+    target_id: str | None = None,
+    skill_name: str | None = None,
+    file_name: str | None = None,
+    file_path: str | None = None,
+    vault_context: VaultContext | None = None,
+) -> dict[str, object]:
+    """LLM向けファイルの現役・廃止対象をSkill名、ファイル名、相対パスで検索します。"""
+    store = _instruction_store(project_path, vault_context)
+    return instruction_ops.list_targets(
+        store,
+        instruction_ops.Selection(
+            target_id=target_id, skill_name=skill_name, file_name=file_name, file_path=file_path
+        ),
+    )
+
+
+@mcp.tool(annotations=_READ_ONLY)
+def refinery_get_instruction_policy(
+    project_path: str | None,
+    target_id: str,
+    vault_context: VaultContext | None = None,
+) -> dict[str, object]:
+    """対象固有のPolicyと親から引き継ぐ共通方針を出典別に返します。"""
+    return instruction_ops.get_policy(_instruction_store(project_path, vault_context), target_id)
+
+
+@mcp.tool(annotations=_READ_ONLY)
+def refinery_search_instruction_history(
+    project_path: str | None,
+    target_id: str | None = None,
+    skill_name: str | None = None,
+    file_name: str | None = None,
+    file_path: str | None = None,
+    terms: list[str] | None = None,
+    vault_context: VaultContext | None = None,
+) -> dict[str, object]:
+    """LLM向けファイルの変更理由を対象、名前、相対パス、検索語のAND条件で検索します。"""
+    store = _instruction_store(project_path, vault_context)
+    selection = instruction_ops.Selection(
+        target_id=target_id, skill_name=skill_name, file_name=file_name, file_path=file_path
+    )
+    return instruction_ops.search_history(store, selection, terms or [])
+
+
+@mcp.tool(annotations=_READ_ONLY)
+def refinery_get_instruction_change(
+    project_path: str | None,
+    change_id: str,
+    vault_context: VaultContext | None = None,
+) -> dict[str, object]:
+    """変更IDから判断の根拠・検証結果・方針の差分または統合後の要約を取得します。"""
+    return instruction_ops.get_change(_instruction_store(project_path, vault_context), change_id)
+
+
+@mcp.tool()
+def refinery_record_instruction_change(
+    project_path: str | None,
+    change_id: str,
+    targets: list[TargetEdit],
+    change: str,
+    reason: str,
+    expected_revision: Revision,
+    policies: dict[str, str] | None = None,
+    evidence: list[str] | None = None,
+    expected_behavior: str | None = None,
+    result: str | None = None,
+    related_changes: list[str] | None = None,
+    protected: bool = False,
+    vault_context: VaultContext | None = None,
+) -> dict[str, object]:
+    """一つの判断に関わる対象、変更理由、確認済みの方針を指定版にまとめて保存します。"""
+    store = _instruction_store(project_path, vault_context)
+    decision = RecordRequest(
+        targets=targets,
+        change=change,
+        reason=reason,
+        policies=policies or {},
+        evidence=evidence or [],
+        expected_behavior=expected_behavior,
+        result=result,
+        related_changes=related_changes or [],
+        protected=protected,
+    )
+    return instruction_ops.record_change(store, change_id, expected_revision, decision)
+
+
+@mcp.tool(annotations=_READ_ONLY)
+def refinery_review_instructions(
+    project_path: str | None,
+    vault_context: VaultContext | None = None,
+) -> dict[str, object]:
+    """保存済みの指示履歴だけを検査し、対象別の件数、文字数、統合候補を返します。"""
+    return instruction_ops.review(_instruction_store(project_path, vault_context))
+
+
+@mcp.tool()
+def refinery_compact_instruction_history(
+    project_path: str | None,
+    target_id: str,
+    change_ids: list[str],
+    summary_id: str,
+    summary: str,
+    expected_revision: Revision,
+    approval_token: str | None = None,
+    vault_context: VaultContext | None = None,
+) -> dict[str, object]:
+    """選んだ履歴を要約に統合します。復元不能時のapproval_tokenは明示承認後に限ります。"""
+    return instruction_ops.compact(
+        _instruction_store(project_path, vault_context),
+        target_id,
+        change_ids,
+        summary_id,
+        summary,
+        expected_revision,
+        approval_token,
+    )
+
+
+@mcp.tool()
+def refinery_retire_instruction_target(
+    project_path: str | None,
+    target_id: str,
+    reason: str,
+    operation_id: str,
+    expected_revision: Revision,
+    replaced_by: str | None = None,
+    approval_token: str | None = None,
+    vault_context: VaultContext | None = None,
+) -> dict[str, object]:
+    """廃止理由を残し専用履歴を整理します。復元不能時のapproval_tokenは明示承認後に限ります。"""
+    return instruction_ops.retire(
+        _instruction_store(project_path, vault_context),
+        target_id,
+        reason,
+        operation_id,
+        expected_revision,
+        replaced_by,
+        approval_token,
+    )
+
+
 @mcp.tool()
 def refinery_validate(vault_context: VaultContext | None = None) -> dict[str, object]:
-    """active vaultのtaxonomy、project metadata、experience、memory、handoffを検証します。"""
+    """vaultのtaxonomy、project、experience、memory、handoff、指示履歴を検証します。"""
     vault = _administrative_vault(vault_context)
     errors: list[dict[str, str]] = []
     checked = 0
@@ -887,6 +1073,9 @@ def refinery_validate(vault_context: VaultContext | None = None) -> dict[str, ob
             handoff_checked, handoff_errors = validate_handoffs_at(vault, project_store.name)
             checked += handoff_checked
             errors.extend(handoff_errors)
+            count, issues = validate_instructions_at(vault, project_store.name)
+            checked += count
+            errors.extend(issues)
         except (OSError, ValueError, RefineryCliError) as error:
             errors.append({"path": str(path.relative_to(vault)), "error": str(error)})
     for kind, owner, path in iter_knowledge_paths(vault, project_ids=None):

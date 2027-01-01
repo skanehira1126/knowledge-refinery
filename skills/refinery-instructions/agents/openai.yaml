@@ -1,0 +1,4 @@
+interface:
+  display_name: "Refinery Instructions"
+  short_description: "SkillやAGENTS.mdの設計方針と変更理由を検索・記録します。"
+  default_prompt: "$refinery-instructionsを使い、このプロジェクトのAGENTS.mdに残された方針と変更理由を調べてください。"

@@ -24,6 +24,7 @@ EXPECTED_SKILLS = {
     "refinery-project",
     "refinery-experience",
     "refinery-memory",
+    "refinery-instructions",
     "refinery-maintenance",
     "refinery-handoff",
     "refinery-issue",

@@ -1,6 +1,6 @@
 ---
 name: refinery-maintenance
-description: Knowledge Refinery vaultを直接開いて行う保守、定期棚卸し、品質監査、指定したナレッジ・metadata・taxonomyの修復に使う。通常の開発レビューや単発の保存確認、repo設定診断は対象外。
+description: Knowledge Refinery vaultや利用repoで行うLLM向けファイルの棚卸し、vault保守、定期棚卸し、品質監査、指定したナレッジ・metadata・taxonomyの修復に使う。通常の開発レビューや単発の保存確認、repo設定診断は対象外。
 ---
 
 # Refinery maintenance
@@ -34,6 +34,12 @@ shared repo access check.
 
 ## Check the affected knowledge
 
+- For periodic inventories, vault audits and targeted instruction reviews, follow
+  [refinery-instructions](../refinery-instructions/SKILL.md) and its
+  [maintenance workflow](../refinery-instructions/references/maintenance.md).
+  Check only saved records from the central vault. Compare live files only in the verified
+  product repo. Report candidates without writes for audit-only requests. During authorized
+  upkeep assess compaction candidates and confirmed retirements under the shared recovery rule.
 - For project metadata, inspect current values and propose partial factual updates. Keep
   purpose/domain tags lowercase kebab-case, technology names in `technologies`, and local paths
   or unsupported guesses out of metadata. Preserve the project ID.

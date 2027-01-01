@@ -13,6 +13,6 @@ uv run tox
 uv run --extra docs mkdocs build --strict
 uv run python scripts/validate_distribution.py --codex
 
-for skill in refinery-project refinery-experience refinery-memory refinery-maintenance refinery-handoff refinery-issue refinery-curate-context refinery-review-session refinery-propose-improvements; do
+for skill in refinery-project refinery-experience refinery-memory refinery-instructions refinery-maintenance refinery-handoff refinery-issue refinery-curate-context refinery-review-session refinery-propose-improvements; do
   uv run python "${skill_creator}/scripts/quick_validate.py" "skills/${skill}"
 done

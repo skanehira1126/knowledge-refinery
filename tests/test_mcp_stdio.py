@@ -10,6 +10,7 @@ from mcp import ClientSession
 from mcp import StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.types import TextContent
+from mcp.types import Tool
 import pytest
 
 from knowledge_refinery.config_ops import set_active_vault
@@ -157,6 +158,7 @@ def test_stdio_server_lists_expected_tools(
                 )
                 assert invalid.isError
 
+                await _exercise_instructions(session, project, result.tools)
                 address = {"project_path": str(project), "target": "PostToolUse/Bash"}
                 delivery = {"cwd": str(project), "target": address["target"]}
                 body = "注文数の単位は件。"
@@ -281,6 +283,14 @@ def test_stdio_server_lists_expected_tools(
             "refinery_search_memory",
             "refinery_update_tag_description",
             "refinery_update_project_metadata",
+            "refinery_list_instruction_targets",
+            "refinery_get_instruction_policy",
+            "refinery_search_instruction_history",
+            "refinery_get_instruction_change",
+            "refinery_record_instruction_change",
+            "refinery_review_instructions",
+            "refinery_compact_instruction_history",
+            "refinery_retire_instruction_target",
             "refinery_validate",
             "refinery_vault_status",
         }
@@ -384,9 +394,32 @@ def test_stdio_server_lists_expected_tools(
             "refinery_update_tag_description": (
                 "タグを親から順に登録します。新しい最上位タグのみ明示承認後にapprove_new_rootを指定します。"
             ),
+            "refinery_list_instruction_targets": (
+                "LLM向けファイルの現役・廃止対象をSkill名、ファイル名、相対パスで検索します。"
+            ),
+            "refinery_get_instruction_policy": (
+                "対象固有のPolicyと親から引き継ぐ共通方針を出典別に返します。"
+            ),
+            "refinery_search_instruction_history": (
+                "LLM向けファイルの変更理由を対象、名前、相対パス、検索語のAND条件で検索します。"
+            ),
+            "refinery_get_instruction_change": (
+                "変更IDから判断の根拠・検証結果・方針の差分または統合後の要約を取得します。"
+            ),
+            "refinery_record_instruction_change": (
+                "一つの判断に関わる対象、変更理由、確認済みの方針を指定版にまとめて保存します。"
+            ),
+            "refinery_review_instructions": (
+                "保存済みの指示履歴だけを検査し、対象別の件数、文字数、統合候補を返します。"
+            ),
+            "refinery_compact_instruction_history": (
+                "選んだ履歴を要約に統合します。復元不能時のapproval_tokenは明示承認後に限ります。"
+            ),
+            "refinery_retire_instruction_target": (
+                "廃止理由を残し専用履歴を整理します。復元不能時のapproval_tokenは明示承認後に限ります。"
+            ),
             "refinery_validate": (
-                "active vaultのtaxonomy、project metadata、experience、memory、handoffを"
-                "検証します。"
+                "vaultのtaxonomy、project、experience、memory、handoff、指示履歴を検証します。"
             ),
         }
         record_experience = next(
@@ -430,3 +463,64 @@ def test_stdio_server_lists_expected_tools(
             }
 
     anyio.run(exercise_server)
+
+
+async def _exercise_instructions(session: ClientSession, project: Path, tools: list[Tool]) -> None:
+    """Exercise schema rejection, nested edits, reads, and recovery approval over stdio."""
+    for tool in tools:
+        if "instruction" in tool.name:
+            assert tool.inputSchema["additionalProperties"] is False
+            assert "project_path" in tool.inputSchema["required"]
+    address = {"project_path": str(project)}
+    edit = {"target_id": "test", "path": "AGENTS.md"}
+    args = {
+        **address,
+        "targets": [edit],
+        "change_id": "first",
+        "expected_revision": 0,
+        "change": "テスト条件の明記",
+        "reason": "検証漏れの防止",
+        "policies": {"test": "一時環境"},
+    }
+    record = "refinery_record_instruction_change"
+    for invalid in (
+        {"targets": [{**edit, "typo": True}]},
+        {"target": "bad"},
+        {"expected_revision": -1},
+    ):
+        rejected = await session.call_tool(record, {**args, **invalid})
+        assert rejected.isError
+    saved = await session.call_tool(record, args)
+    assert saved.structuredContent and saved.structuredContent["revision"] == 1
+    for name, filters, field in (
+        ("list_instruction_targets", {"file_name": "AGENTS.md"}, "targets"),
+        ("get_instruction_policy", {"target_id": "test"}, "policies"),
+        ("search_instruction_history", {"terms": ["検証"]}, "history"),
+        ("get_instruction_change", {"change_id": "first"}, "reason"),
+        ("review_instructions", {}, "targets"),
+    ):
+        found = await session.call_tool(f"refinery_{name}", {**address, **filters})
+        assert found.structuredContent and found.structuredContent[field]
+    rejected = await session.call_tool(
+        "refinery_compact_instruction_history",
+        {
+            **address,
+            "target_id": "test",
+            "change_ids": ["first", "second"],
+            "summary_id": "summary",
+            "summary": "要約",
+            "expected_revision": 1,
+        },
+    )
+    assert rejected.isError
+    preview = await session.call_tool(
+        "refinery_retire_instruction_target",
+        {
+            **address,
+            "target_id": "test",
+            "reason": "廃止",
+            "operation_id": "retire",
+            "expected_revision": 1,
+        },
+    )
+    assert preview.structuredContent and preview.structuredContent["status"] == "approval_required"

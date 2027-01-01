@@ -16,6 +16,7 @@
 | [refinery-experience](../skills/refinery-experience/SKILL.md) | 開発者が既存の知見を探し、今回の試行に次回も使える結果があれば証拠とともに残す。 |
 | [refinery-memory](../skills/refinery-memory/SKILL.md) | 開発者が複数の試行から適用条件のある原則を導き、証拠の変化に応じて改訂・統合・アーカイブする。 |
 | [refinery-curate-context](../skills/refinery-curate-context/SKILL.md) | 後続のエージェントが特定の場面で必要とする、確認済みのプロジェクト前提をhookで届ける。 |
+| [refinery-instructions](../skills/refinery-instructions/SKILL.md) | 指示を変更する人がSkill名やパスから現行方針と理由を辿り、変更後に判断と根拠を残す。 |
 | [refinery-maintenance](../skills/refinery-maintenance/SKILL.md) | vaultの管理者が既存記録の品質を監査し、指定範囲を修復する。試行・原則の本文修正はそれぞれの担当に委ねる。 |
 | [refinery-issue](../skills/refinery-issue/SKILL.md) | 課題の担当者がvault内のTODO、所属プロジェクト、完了条件と進捗を管理する。 |
 | [refinery-handoff](../skills/refinery-handoff/SKILL.md) | 特定の作業を別チャットで続ける人が、途中状態を保存し、現物と照合して再開・整理する。 |

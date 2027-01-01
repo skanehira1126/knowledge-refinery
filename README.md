@@ -60,6 +60,7 @@ Codex では `/hooks`（デスクトップでは `Settings → Hooks`）で、�
 
 ## 主な機能
 
+- Skill、`AGENTS.md`、`CLAUDE.md`、プロンプトなどの方針と変更理由を、Skill名・ファイル名・相対パスから調べる
 - 成功、失敗、不採用案をexperienceとして記録し、既存の原則が判断に影響したときは採用・見送りの理由と観測結果も残す
 - experienceから再利用可能なproject memoryとshared memoryを抽出する
 - 現在のrepoから、必要に応じて他repoのknowledgeまで検索する。MCPの検索語は `terms` の配列で指定する
@@ -71,7 +72,7 @@ Codex では `/hooks`（デスクトップでは `Settings → Hooks`）で、�
 - 特定の作業の状態をhandoffに保存し、新しいチャットで再評価して再開する
 - `refinery-issue` SkillやCLIで独立したissueを管理し、複数projectの紐付け、進捗・タグ・更新履歴を追跡する
 
-MCPでは、experience・memoryの検索と記録、タグ定義の更新、issue・handoffの一覧で未定義の引数を拒否します。
+MCPでは、experience・memoryの検索と記録、タグ定義の更新、issue・handoffの一覧、指示履歴の全操作で未定義の引数を拒否します。
 記録時のタグには `tags`、handoff一覧の絞り込みには `project_id` を使います。[MCPの引数](docs/mcp.md)
 
 登録済みで有効なprojectでは、hookで渡す前提の管理を既定でエージェントに任せます。
@@ -112,6 +113,14 @@ project未所属・複数projectへの紐付けに対応します。repo登録�
 作成・更新は依頼された範囲で行い、ナレッジの自動記録からissueを自動生成しません。
 使い方は[refinery-issue](docs/skills/refinery-issue.md)と[CLIリファレンス](docs/cli.md#issue)を参照してください。
 
+## LLM向けファイルの変更理由を辿る
+
+「review Skillの公開前チェックはなぜ必要？」と聞くと、`refinery-instructions` が現在の方針（Policy）と変更の経緯（History）を調べます。有効なprojectで指示の意味を変えたときは対象を自動登録し、確認できた理由と方針を中央vaultに保存します。同じ判断で複数ファイルを変えた場合も履歴は1件です。検索・提案や誤字修正だけでは保存しません。
+
+`refinery-maintenance` の棚卸しでは、履歴の統合候補も確認します。実ファイルの確認は利用repoを開いた場合に限ります。廃止・統合する原文はvaultのGitから復元できる場合に自動で整理し、それ以外は承認まで保持します。既存の `maintenance/` からの移行は手動です。
+
+`refinery_info` の `instruction_schema_version` で接続中のCLIが対応する版を確認できます。[利用例と移行手順](docs/skills/refinery-instructions.md) · [専用MCPツール](docs/mcp.md#instructions) · [保存形式](docs/schema.md#instructions)
+
 ## vaultを直接開いて保守する
 
 中央vaultを開いたチャットで`$refinery-maintenance`に棚卸しや修復を依頼できます。
@@ -120,7 +129,7 @@ project未所属・複数projectへの紐付けに対応します。repo登録�
 返された`vault_context`と`project_path: null`を渡します。vault自身のproject登録は不要です。
 
 この入口は中央の保存資料を管理し、各repoのopt-outは変更しません。無効repoからの自動迂回には
-使いません。shared memoryの新規作成・昇格とknowledgeの削除には具体的な対象への明示承認が必要です。
+使いません。shared memoryの新規作成・昇格とexperience・memoryの削除には具体的な対象への明示承認が必要です。
 対象の指定とAPI例は[MCP tools](docs/mcp.md#vault-maintenance)、手順は
 [refinery-maintenance](docs/skills/refinery-maintenance.md)を参照してください。
 

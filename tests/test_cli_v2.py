@@ -22,11 +22,15 @@ def test_status_mistakes_show_repo_command(
     assert "knowledge-refinery project status --target <repo> --json" in capsys.readouterr().err
 
 
-def test_parser_rejects_removed_deep_search_command(capsys: pytest.CaptureFixture[str]) -> None:
+@pytest.mark.parametrize("args", [["deep-search", "status"], ["issue", "list"]])
+def test_parser_rejects_removed_commands(
+    args: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Check that help omits the removed command and capsys captures an error for its old args."""
     parser = build_parser()
-    assert "deep-search" not in parser.format_help()
+    assert args[0] not in parser.format_help()
     with pytest.raises(SystemExit) as error:
-        parser.parse_args(["deep-search", "status"])
+        parser.parse_args(args)
     assert error.value.code == 2
     assert "invalid choice" in capsys.readouterr().err
 

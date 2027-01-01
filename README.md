@@ -70,9 +70,8 @@ Codex では `/hooks`（デスクトップでは `Settings → Hooks`）で、�
 - 中央vaultを独立したGit repositoryとして履歴管理する
 - 中央vaultを直接開き、project登録なしで横断検索・棚卸し・承認済みの知識更新を行う
 - 特定の作業の状態をhandoffに保存し、新しいチャットで再評価して再開する
-- `refinery-issue` SkillやCLIで独立したissueを管理し、複数projectの紐付け、進捗・タグ・更新履歴を追跡する
 
-MCPでは、experience・memoryの検索と記録、タグ定義の更新、issue・handoffの一覧、指示履歴の全操作で未定義の引数を拒否します。
+MCPでは、experience・memoryの検索と記録、タグ定義の更新、handoffの一覧、指示履歴の全操作で未定義の引数を拒否します。
 記録時のタグには `tags`、handoff一覧の絞り込みには `project_id` を使います。[MCPの引数](docs/mcp.md)
 
 登録済みで有効なprojectでは、hookで渡す前提の管理を既定でエージェントに任せます。
@@ -102,16 +101,6 @@ experienceとmemoryの `tags` には、登録済みの `domain/` 配下の住所
 アーカイブ済みの原則が統合元を参照している場合は適用できません。
 直近の1回は、辞書と参照記録がそのままなら同じ画面で取り消せます。
 [適用条件と復旧の仕組み](docs/mcp.md#tag-merge)
-
-## 課題を管理する
-
-「Knowledge Refineryにこの課題を記録して」「project exampleの進行中issueを一覧して」のように
-目的を伝えるか、`$refinery-issue`を指定して依頼できます。issueはactive vault単位で管理し、
-project未所属・複数projectへの紐付けに対応します。repo登録や有効化は不要です。
-エージェントは `refinery_list_issues` でproject ID・状態・タグを絞り、
-`refinery_get_issue` で本文・完了条件・履歴・revisionを取得します。作成と更新にはCLIを使います。
-作成・更新は依頼された範囲で行い、ナレッジの自動記録からissueを自動生成しません。
-使い方は[refinery-issue](docs/skills/refinery-issue.md)と[CLIリファレンス](docs/cli.md#issue)を参照してください。
 
 ## LLM向けファイルの変更理由を辿る
 

@@ -6,7 +6,7 @@ metadata、repoとactive vaultの`vault_id`一致を検証します。
 
 experienceとmemoryの検索語は `terms: ["語"]` で指定します。memoryのscopeは
 `scopes: ["project", "shared"]` で選べます。条件を省略すると対象範囲の一覧を返します。
-experience・memoryの検索と記録、タグ定義の更新、issue・handoffの一覧、指示履歴の全操作では、未定義の引数はエラーになります。
+experience・memoryの検索と記録、タグ定義の更新、handoffの一覧、指示履歴の全操作では、未定義の引数はエラーになります。
 記録時のタグは `tags: ["domain/ml", "task/review"]`、handoff一覧の対象は `project_id` で指定します。
 
 | Tool | 用途 | repo gate |
@@ -16,8 +16,6 @@ experience・memoryの検索と記録、タグ定義の更新、issue・handoff�
 | `refinery_sidebar_tag_inventory` | 全階層の定義と件数を1回の文書走査で取得 | アプリ専用・repo / vault context |
 | `refinery_sidebar_project_status` | `project_path` に指定した repo ルートの絶対パスと連携状態を照合 | アプリ専用・読み取り |
 | `refinery_info` | MCP package/schema versionとactive vault ID | 管理tool |
-| `refinery_list_issues` | 任意の `project_id`・`status`・`tag` の全条件に一致するissueの一覧。更新順、履歴は省略 | active vault |
-| `refinery_get_issue` | `issue_id` に対応する本文・完了条件・履歴・revision | active vault |
 | `refinery_vault_status` | 開いたvaultを照合し保守contextを取得 | `vault_path` |
 | `refinery_get_project_metadata` | 現在repoのproject metadata取得 | repo / vault context |
 | `refinery_update_project_metadata` | project metadataのrevision付き更新 | repo / vault context |

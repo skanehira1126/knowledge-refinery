@@ -12,7 +12,6 @@
         "./skills/refinery-curate-context",
         "./skills/refinery-experience",
         "./.claude-plugin/skills/refinery-handoff",
-        "./skills/refinery-issue",
         "./skills/refinery-instructions",
         "./skills/refinery-maintenance",
         "./skills/refinery-memory",

@@ -41,7 +41,6 @@ from knowledge_refinery.handoff_ops import create_handoff_at
 from knowledge_refinery.handoff_ops import delete_handoff_at
 from knowledge_refinery.handoff_ops import list_handoffs_at
 from knowledge_refinery.handoff_ops import read_handoff_at
-from knowledge_refinery.issue_cli import configure_issue_parser
 from knowledge_refinery.session_cli import configure_session_parser
 from knowledge_refinery.tag_ops import browse_knowledge_tags
 from knowledge_refinery.tag_ops import search_knowledge_tags
@@ -67,7 +66,6 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=get_version())
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    configure_issue_parser(subparsers.add_parser("issue", help="Manage vault-wide issues"))
     configure_session_parser(
         subparsers.add_parser("session", help="Extract local session evidence")
     )

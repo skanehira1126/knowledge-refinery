@@ -54,6 +54,9 @@ Claude Code では `/knowledge-refinery:refinery-project` を選んで、次の�
 ナレッジの保存先（vault）とプロジェクト ID を確認すると、スキルが必要に応じて vault を作成し、リポジトリを登録して動作を確認します。
 Codex では `/hooks`（デスクトップでは `Settings → Hooks`）で、使う hook を確認して信頼してください。
 
+セットアップで作成・更新する `.refinery.yaml`、`.gitignore`、`.worktreeinclude` は Git で共有します。
+個人の vault ID を含む `.refinery.local.yaml` は Git 管理外のまま、[Codex が新しく作るローカル worktree](docs/project-lifecycle.md#codex-worktrees) に引き継がれます。
+
 登録後は新しいセッションで普段どおり開発を依頼できます。エージェントは過去の経験が役立つときに検索し、再利用できる試行や失敗を記録します。検索・診断・提案のみの依頼は読み取りで完了します。
 
 [CLI の導入と手動セットアップ](docs/getting-started.md)・[Codex プラグインの更新](docs/development.md#plugin更新の確認)

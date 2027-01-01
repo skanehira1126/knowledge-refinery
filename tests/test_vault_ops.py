@@ -78,6 +78,7 @@ def test_init_vault_force_preserves_immutable_vault_id(tmp_path: Path) -> None:
 
 
 def test_setup_project_can_add_optional_link(tmp_path: Path) -> None:
+    """Verify that setup in tmp_path lists only the binding for copying with a link present."""
     vault = tmp_path / "refinery"
     project = tmp_path / "pybr"
     project.mkdir()
@@ -91,6 +92,7 @@ def test_setup_project_can_add_optional_link(tmp_path: Path) -> None:
     assert (project / ".gitignore").read_text(encoding="utf-8") == (
         "/.refinery.local.yaml\n/.refinery\n"
     )
+    assert (project / ".worktreeinclude").read_text(encoding="utf-8") == ".refinery.local.yaml\n"
     config = yaml.safe_load((project / PROJECT_CONFIG).read_text(encoding="utf-8"))
     assert config == {
         "schema_version": 2,
@@ -111,6 +113,44 @@ def test_setup_project_can_add_optional_link(tmp_path: Path) -> None:
     assert metadata["created_at"] == metadata["updated_at"]
     assert not (vault / "projects" / "pybr" / "evidence").exists()
     assert resolve_project_context(project).vault_root == vault.resolve()
+
+
+@pytest.mark.parametrize(
+    ("existing", "expected"),
+    [
+        (b"# Local files\r\n.env", b"# Local files\r\n.env\r\n.refinery.local.yaml\r\n"),
+        (b"/.refinery.local.yaml", b"/.refinery.local.yaml"),
+    ],
+)
+def test_setup_preserves_existing_worktree_patterns_on_rerun(
+    tmp_path: Path, existing: bytes, expected: bytes
+) -> None:
+    """Verify that setup in tmp_path leaves the expected bytes after two runs on existing rules."""
+    project = tmp_path / "product"
+    project.mkdir()
+    vault = init_vault(tmp_path / "vault").root
+    include = project / ".worktreeinclude"
+    include.write_bytes(existing)
+
+    setup_project(project, vault)
+    setup_project(project, vault)
+
+    assert include.read_bytes() == expected
+
+
+def test_setup_rejects_worktreeinclude_symlink_before_registration(tmp_path: Path) -> None:
+    """Check in tmp_path that setup leaves the link intact and the project ID available."""
+    project = tmp_path / "product"
+    project.mkdir()
+    vault = init_vault(tmp_path / "vault").root
+    include = project / ".worktreeinclude"
+    include.symlink_to(tmp_path / "other")
+
+    with pytest.raises(ValueError, match="worktreeinclude"):
+        setup_project(project, vault)
+
+    assert include.is_symlink()
+    assert not (vault / "projects" / "product").exists()
 
 
 def test_setup_project_derives_a_slug_from_common_directory_names(tmp_path: Path) -> None:

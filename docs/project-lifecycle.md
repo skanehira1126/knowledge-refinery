@@ -28,6 +28,25 @@ setupはこのlocal fileを`.gitignore`へ追加します。local bindingとacti
 `vault_match: false`となり、同じ`project_id`が存在してもreadyにはなりません。cloneは
 version管理されたproject IDを引き継ぎ、各利用者が明示setupして自分のvaultへlocal bindします。
 
+## Codex worktrees
+
+`project setup` と `project enable` はリポジトリ直下の `.worktreeinclude` に
+`.refinery.local.yaml` を1行追加します。既存のコメントや他の指定は残し、同じ行は重複させません。
+導入済みのリポジトリでは、接続先の vault を確認してから `project setup` を再実行すると、この指定を追加できます。
+
+| ファイル | Git 管理 | 役割 |
+| --- | --- | --- |
+| `.refinery.yaml` | する | プロジェクト ID と有効状態を共有する |
+| `.gitignore` | する | `/.refinery.local.yaml` の誤追加を防ぐ |
+| `.worktreeinclude` | する | Codex にコピー対象のファイル名を伝える |
+| `.refinery.local.yaml` | しない | この環境で使う vault の ID を保存する |
+
+[Codex のコピー機能](https://learn.chatgpt.com/docs/environments/git-worktrees#copy-ignored-local-files-into-managed-worktrees)は、
+デスクトップアプリがローカルに worktree を作成するときに、元の作業ツリーで Git が無視しているファイルをコピーします。
+既存の worktree、`git worktree add` で作った worktree、リモートの worktree は対象外です。
+既存の worktree にローカル設定がない場合は、そのルートを `--target` に指定して
+[`project setup`](getting-started.md#4-repo) を実行してください。
+
 ## 無効化
 
 ```bash

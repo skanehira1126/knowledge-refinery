@@ -1,6 +1,6 @@
 {
   "name": "knowledge-refinery",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "開発経験、メモリ、LLM向けファイルの方針と変更履歴をローカルの中央vaultで管理します。",
   "author": {
     "name": "Shinichi Kanehira",
